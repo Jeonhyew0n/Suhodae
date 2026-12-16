@@ -28,6 +28,7 @@ export function CleanupDetailPage() {
   const {
     authUser,
     cleanupEvents,
+    cleanupCertifications,
     communityPosts,
     dataLoading,
     toggleJoinCleanup,
@@ -178,22 +179,34 @@ export function CleanupDetailPage() {
     authUser && (participantIds.includes(authUser.uid) || isAuthor),
   );
   const isFull = participantIds.length >= event.capacity;
+  const isCompleted = Boolean(
+    event.status === 'completed' ||
+      cleanupCertifications.some((c) => c.eventId === event.eventId),
+  );
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await editCleanupEvent(event.eventId, {
-      title: editTitle,
-      date: editDate,
-      time: editTime,
-      capacity: editCapacity,
-      description: editDesc,
-    });
-    setIsEditing(false);
+    try {
+      await editCleanupEvent(event.eventId, {
+        title: editTitle,
+        date: editDate,
+        time: editTime,
+        capacity: editCapacity,
+        description: editDesc,
+      });
+      setIsEditing(false);
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : '모집 수정에 실패했습니다.', 'warning');
+    }
   };
 
   const handleDelete = async () => {
-    await removeCleanupEvent(event.eventId);
-    navigate('/community');
+    try {
+      await removeCleanupEvent(event.eventId);
+      navigate('/community');
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : '모집 삭제에 실패했습니다.', 'warning');
+    }
   };
 
   return (
@@ -208,21 +221,43 @@ export function CleanupDetailPage() {
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
-          <h1 className="text-base font-bold text-slate-900">청소팀 모집</h1>
+          <h1 className="text-base font-bold text-slate-900">
+            {isCompleted ? '청소팀 활동 완료' : '청소팀 모집'}
+          </h1>
           <div className="w-10" />
         </div>
       </header>
 
       <main className="max-w-lg mx-auto md:max-w-3xl px-4 pt-4 space-y-4">
-        {/* 상단 응원 배너 */}
-        <div className="rounded-2xl bg-[#E6F4F1] border border-[#CBE4DE] p-4 flex items-center gap-3">
-          <span className="w-10 h-10 rounded-full bg-white text-[#136F78] flex items-center justify-center shrink-0">
-            <Users className="w-5 h-5" />
+        {/* 상단 응원 / 완료 배너 */}
+        <div
+          className={`rounded-2xl border p-4 flex items-center gap-3 ${
+            isCompleted
+              ? 'bg-emerald-50 border-emerald-200'
+              : 'bg-[#E6F4F1] border-[#CBE4DE]'
+          }`}
+        >
+          <span
+            className={`w-10 h-10 rounded-full bg-white flex items-center justify-center shrink-0 ${
+              isCompleted ? 'text-emerald-600' : 'text-[#136F78]'
+            }`}
+          >
+            {isCompleted ? (
+              <CheckCircle2 className="w-5 h-5" />
+            ) : (
+              <Users className="w-5 h-5" />
+            )}
           </span>
           <div>
-            <p className="text-xs font-bold text-slate-900">함께하면 더 큰 변화를 만들 수 있어요!</p>
+            <p className="text-xs font-bold text-slate-900">
+              {isCompleted
+                ? '청소가 완료되었습니다!'
+                : '함께하면 더 큰 변화를 만들 수 있어요!'}
+            </p>
             <p className="text-[11px] text-slate-600 mt-0.5">
-              우리 동네를 함께 지켜줄 시민을 모집해요.
+              {isCompleted
+                ? '수호대원들의 참여로 현장 빗물받이 정비가 성공적으로 마무리되었습니다.'
+                : '우리 동네를 함께 지켜줄 시민을 모집해요.'}
             </p>
           </div>
         </div>
@@ -240,17 +275,24 @@ export function CleanupDetailPage() {
           <div className="p-5 space-y-4">
             <div className="flex items-start justify-between gap-2">
               <h2 className="text-lg font-bold text-slate-900 leading-snug">{event.title}</h2>
-              <span
-                className={`px-2.5 py-0.5 rounded-md text-xs font-bold shrink-0 ${
-                  event.riskLevel === '위험'
-                    ? 'bg-red-50 text-red-600'
-                    : event.riskLevel === '주의'
-                      ? 'bg-amber-50 text-amber-700'
-                      : 'bg-emerald-50 text-emerald-700'
-                }`}
-              >
-                {event.riskLevel}
-              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {isCompleted && (
+                  <span className="px-2.5 py-0.5 rounded-md text-xs font-bold bg-emerald-600 text-white">
+                    완료되었습니다
+                  </span>
+                )}
+                <span
+                  className={`px-2.5 py-0.5 rounded-md text-xs font-bold ${
+                    event.riskLevel === '위험'
+                      ? 'bg-red-50 text-red-600'
+                      : event.riskLevel === '주의'
+                        ? 'bg-amber-50 text-amber-700'
+                        : 'bg-emerald-50 text-emerald-700'
+                  }`}
+                >
+                  {event.riskLevel}
+                </span>
+              </div>
             </div>
 
             <div className="space-y-1.5 text-xs text-slate-600">
@@ -283,7 +325,13 @@ export function CleanupDetailPage() {
                   <strong className="text-slate-900">
                     {participantIds.length} / {event.capacity}명
                   </strong>{' '}
-                  {isFull ? '모집 마감' : '모집중'}
+                  {isCompleted ? (
+                    <span className="font-bold text-emerald-700">· 완료되었습니다</span>
+                  ) : isFull ? (
+                    '모집 마감'
+                  ) : (
+                    '모집중'
+                  )}
                 </span>
               </p>
             </div>
@@ -293,81 +341,92 @@ export function CleanupDetailPage() {
             </div>
 
             <div className="space-y-2">
-              {isJoined && (
-                <div className="rounded-xl bg-[#E6F4F1] border border-[#CBE4DE] px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-[#0F5961]">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 text-[#136F78]" />
-                  <span>
-                    {isAuthor
-                      ? '모집 작성자(글쓴이)로 자동 참여 중입니다. 내 청소팀 활동에서도 확인할 수 있습니다.'
-                      : '참여 신청이 완료되었습니다. 내 청소팀 활동에서도 확인할 수 있습니다.'}
-                  </span>
+              {isCompleted ? (
+                <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-3 flex items-center justify-center gap-2 text-xs font-bold text-emerald-700">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                  <span>완료되었습니다</span>
                 </div>
-              )}
+              ) : (
+                <>
+                  {isJoined && (
+                    <div className="rounded-xl bg-[#E6F4F1] border border-[#CBE4DE] px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-[#0F5961]">
+                      <CheckCircle2 className="w-4 h-4 shrink-0 text-[#136F78]" />
+                      <span>
+                        {isAuthor
+                          ? '모집 작성자(글쓴이)로 자동 참여 중입니다. 내 청소팀 활동에서도 확인할 수 있습니다.'
+                          : '참여 신청이 완료되었습니다. 내 청소팀 활동에서도 확인할 수 있습니다.'}
+                      </span>
+                    </div>
+                  )}
 
-              {!isAuthor && (
-                <button
-                  type="button"
-                  disabled={isTogglingJoin || (!isJoined && isFull)}
-                  onClick={async () => {
-                    setIsTogglingJoin(true);
-                    try {
-                      await toggleJoinCleanup({
-                        ...event,
-                        participantIds,
-                        participantNames,
-                      });
-                    } catch (err: unknown) {
-                      showToast(err instanceof Error ? err.message : '처리 실패', 'warning');
-                    } finally {
-                      setIsTogglingJoin(false);
-                    }
-                  }}
-                  className={`w-full min-h-[48px] rounded-2xl text-sm font-semibold transition-colors disabled:opacity-65 ${
-                    isJoined
-                      ? 'bg-slate-900 hover:bg-slate-800 text-white'
-                      : 'bg-[#136F78] hover:bg-[#0F5961] disabled:bg-slate-300 text-white'
-                  }`}
-                >
-                  {isTogglingJoin
-                    ? isJoined
-                      ? '참여 취소 처리 중...'
-                      : '참여 신청 처리 중...'
-                    : isJoined
-                      ? '참여 신청 취소하기'
-                      : isFull
-                        ? '모집 마감'
-                        : '참여 신청하기'}
-                </button>
-              )}
+                  {!isAuthor && (
+                    <button
+                      type="button"
+                      disabled={isTogglingJoin || (!isJoined && isFull)}
+                      onClick={async () => {
+                        setIsTogglingJoin(true);
+                        try {
+                          await toggleJoinCleanup({
+                            ...event,
+                            participantIds,
+                            participantNames,
+                          });
+                        } catch (err: unknown) {
+                          showToast(err instanceof Error ? err.message : '처리 실패', 'warning');
+                        } finally {
+                          setIsTogglingJoin(false);
+                        }
+                      }}
+                      className={`w-full min-h-[48px] rounded-2xl text-sm font-semibold transition-colors disabled:opacity-65 ${
+                        isJoined
+                          ? 'bg-slate-900 hover:bg-slate-800 text-white'
+                          : 'bg-[#136F78] hover:bg-[#0F5961] disabled:bg-slate-300 text-white'
+                      }`}
+                    >
+                      {isTogglingJoin
+                        ? isJoined
+                          ? '참여 취소 처리 중...'
+                          : '참여 신청 처리 중...'
+                        : isJoined
+                          ? '참여 신청 취소하기'
+                          : isFull
+                            ? '모집 마감'
+                            : '참여 신청하기'}
+                    </button>
+                  )}
 
-              {(isJoined || isOwner) && !event.isSeed && (
-                <button
-                  type="button"
-                  onClick={() => setShowCertModal(true)}
-                  className="w-full min-h-[44px] rounded-2xl bg-[#E6F4F1] hover:bg-[#D5ECE7] text-[#136F78] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  청소 완료 전·후 사진 인증하기 (+100P)
-                </button>
+                  {(isJoined || isOwner) && !event.isSeed && (
+                    <button
+                      type="button"
+                      onClick={() => setShowCertModal(true)}
+                      className="w-full min-h-[44px] rounded-2xl bg-[#E6F4F1] hover:bg-[#D5ECE7] text-[#136F78] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      청소 완료 전·후 사진 인증하기 (+100P)
+                    </button>
+                  )}
+                </>
               )}
 
               {isOwner && (
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditTitle(event.title);
-                      setEditDate(event.date);
-                      setEditTime(event.time);
-                      setEditCapacity(event.capacity);
-                      setEditDesc(event.description);
-                      setIsEditing(true);
-                    }}
-                    className="min-h-[40px] rounded-xl border border-[#E2E8F0] text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                    모집 수정
-                  </button>
+                <div className={`grid gap-2 pt-1 ${isCompleted ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                  {!isCompleted && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditTitle(event.title);
+                        setEditDate(event.date);
+                        setEditTime(event.time);
+                        setEditCapacity(event.capacity);
+                        setEditDesc(event.description);
+                        setIsEditing(true);
+                      }}
+                      className="min-h-[40px] rounded-xl border border-[#E2E8F0] text-xs font-semibold text-slate-700 inline-flex items-center justify-center gap-1"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      모집 수정
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => void handleDelete()}

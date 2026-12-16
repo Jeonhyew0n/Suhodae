@@ -1,7 +1,7 @@
-import { FunctionDeclaration, GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { type FunctionDeclaration, GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import crypto from 'crypto';
 import dotenv from 'dotenv';
-import express, { Request, Response } from 'express';
+import express, { type Request, type Response } from 'express';
 import { XMLParser } from 'fast-xml-parser';
 import fs from 'fs';
 import path from 'path';
@@ -633,6 +633,11 @@ app.post('/api/ai/analyze-drain', async (req: Request, res: Response) => {
     });
   } catch (err: unknown) {
     const rawMsg = err instanceof Error ? err.message : 'AI 사진 분석 중 오류가 발생했습니다.';
+    const isBillingError =
+      rawMsg.includes('402') ||
+      rawMsg.includes('prepayment credits') ||
+      rawMsg.includes('credits are depleted') ||
+      rawMsg.includes('BILLING');
     const isQuota = rawMsg.includes('429') || rawMsg.includes('RESOURCE_EXHAUSTED');
     const isUnavailable =
       rawMsg.includes('503') ||
@@ -644,24 +649,28 @@ app.post('/api/ai/analyze-drain', async (req: Request, res: Response) => {
     const isAuthError =
       rawMsg.includes('403') || rawMsg.includes('PERMISSION_DENIED') || rawMsg.includes('API_KEY_INVALID');
 
-    const status = isQuota ? 429 : isUnavailable ? 503 : isAuthError ? 403 : 500;
-    const friendlyError = isQuota
-      ? 'AI 분석 요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.'
-      : isUnavailable
-        ? '현재 AI 분석 서버 요청이 일시적으로 몰려 있습니다. 몇 초 후 "다시 분석"을 눌러 주세요.'
-        : isAuthError
-          ? 'Gemini API 키 설정 확인이 필요합니다. Settings > Secrets에서 API 키를 확인해 주세요.'
-          : 'AI 사진 분석 중 일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
+    const status = isBillingError ? 402 : isQuota ? 429 : isUnavailable ? 503 : isAuthError ? 403 : 500;
+    const friendlyError = isBillingError
+      ? 'AI 프로젝트 크레딧이 모두 소진되었습니다. AI Studio 프로젝트 결제·크레딧을 충전한 후 다시 이용해 주세요.'
+      : isQuota
+        ? 'AI 분석 요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.'
+        : isUnavailable
+          ? '현재 AI 분석 서버 요청이 일시적으로 몰려 있습니다. 몇 초 후 "다시 분석"을 눌러 주세요.'
+          : isAuthError
+            ? 'Gemini API 키 설정 확인이 필요합니다. Settings > Secrets에서 API 키를 확인해 주세요.'
+            : 'AI 사진 분석 중 일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
 
     res.status(status).json({
       error: friendlyError,
-      code: isQuota
-        ? 'QUOTA_EXCEEDED'
-        : isUnavailable
-          ? 'SERVICE_UNAVAILABLE'
-          : isAuthError
-            ? 'API_KEY_ERROR'
-            : 'AI_ANALYZE_FAILED',
+      code: isBillingError
+        ? 'BILLING_CREDITS_DEPLETED'
+        : isQuota
+          ? 'QUOTA_EXCEEDED'
+          : isUnavailable
+            ? 'SERVICE_UNAVAILABLE'
+            : isAuthError
+              ? 'API_KEY_ERROR'
+              : 'AI_ANALYZE_FAILED',
     });
   }
 });
@@ -1071,6 +1080,11 @@ app.post('/api/ai/verify-cleanup', async (req: Request, res: Response) => {
     res.json(payload);
   } catch (err: unknown) {
     const rawMsg = err instanceof Error ? err.message : 'AI 청소 인증 검증 중 오류가 발생했습니다.';
+    const isBillingError =
+      rawMsg.includes('402') ||
+      rawMsg.includes('prepayment credits') ||
+      rawMsg.includes('credits are depleted') ||
+      rawMsg.includes('BILLING');
     const isQuota = rawMsg.includes('429') || rawMsg.includes('RESOURCE_EXHAUSTED');
     const isUnavailable =
       rawMsg.includes('503') ||
@@ -1084,24 +1098,28 @@ app.post('/api/ai/verify-cleanup', async (req: Request, res: Response) => {
       rawMsg.includes('PERMISSION_DENIED') ||
       rawMsg.includes('API_KEY_INVALID');
 
-    const status = isQuota ? 429 : isUnavailable ? 503 : isAuthError ? 403 : 500;
-    const friendlyError = isQuota
-      ? 'AI 검증 요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.'
-      : isUnavailable
-        ? 'AI 사진 검증 서버 응답이 일시적으로 지연되고 있습니다. 잠시 후 다시 시도해 주세요.'
-        : isAuthError
-          ? 'Gemini API 키 설정 확인이 필요합니다. Settings > Secrets에서 API 키를 확인해 주세요.'
-          : '청소 사진 AI 검증 중 일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
+    const status = isBillingError ? 402 : isQuota ? 429 : isUnavailable ? 503 : isAuthError ? 403 : 500;
+    const friendlyError = isBillingError
+      ? 'AI 프로젝트 크레딧이 모두 소진되었습니다. AI Studio 프로젝트 결제·크레딧을 충전한 후 다시 이용해 주세요.'
+      : isQuota
+        ? 'AI 검증 요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.'
+        : isUnavailable
+          ? 'AI 사진 검증 서버 응답이 일시적으로 지연되고 있습니다. 잠시 후 다시 시도해 주세요.'
+          : isAuthError
+            ? 'Gemini API 키 설정 확인이 필요합니다. Settings > Secrets에서 API 키를 확인해 주세요.'
+            : '청소 사진 AI 검증 중 일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
 
     res.status(status).json({
       error: friendlyError,
-      code: isQuota
-        ? 'QUOTA_EXCEEDED'
-        : isUnavailable
-          ? 'SERVICE_UNAVAILABLE'
-          : isAuthError
-            ? 'API_KEY_ERROR'
-            : 'AI_VERIFY_FAILED',
+      code: isBillingError
+        ? 'BILLING_CREDITS_DEPLETED'
+        : isQuota
+          ? 'QUOTA_EXCEEDED'
+          : isUnavailable
+            ? 'SERVICE_UNAVAILABLE'
+            : isAuthError
+              ? 'API_KEY_ERROR'
+              : 'AI_VERIFY_FAILED',
     });
   }
 });
@@ -1665,6 +1683,11 @@ app.post('/api/ai/chat', async (req: Request, res: Response) => {
     });
   } catch (err: unknown) {
     const rawMsg = err instanceof Error ? err.message : '챗봇 응답 중 오류가 발생했습니다.';
+    const isBillingError =
+      rawMsg.includes('402') ||
+      rawMsg.includes('prepayment credits') ||
+      rawMsg.includes('credits are depleted') ||
+      rawMsg.includes('BILLING');
     const isQuota = rawMsg.includes('429') || rawMsg.includes('RESOURCE_EXHAUSTED');
     const isUnavailable =
       rawMsg.includes('503') ||
@@ -1677,24 +1700,28 @@ app.post('/api/ai/chat', async (req: Request, res: Response) => {
       rawMsg.includes('PERMISSION_DENIED') ||
       rawMsg.includes('API_KEY_INVALID');
 
-    const status = isQuota ? 429 : isUnavailable ? 503 : isAuthError ? 403 : 500;
-    const friendlyError = isQuota
-      ? '요청이 많아 잠시 대기 중이에요. 10초 뒤 다시 질문해 주세요.'
-      : isUnavailable
-        ? '수호봇 응답이 일시적으로 지연되고 있어요. 잠시 후 다시 시도해 주세요.'
-        : isAuthError
-          ? '서버 AI 키 확인이 필요합니다.'
-          : '답변을 불러오는 중 문제가 발생했어요. 다시 시도해 주세요.';
+    const status = isBillingError ? 402 : isQuota ? 429 : isUnavailable ? 503 : isAuthError ? 403 : 500;
+    const friendlyError = isBillingError
+      ? 'AI 프로젝트 크레딧이 모두 소진되었습니다. AI Studio 프로젝트 결제·크레딧을 충전한 후 다시 이용해 주세요.'
+      : isQuota
+        ? '요청이 많아 잠시 대기 중이에요. 10초 뒤 다시 질문해 주세요.'
+        : isUnavailable
+          ? '수호봇 응답이 일시적으로 지연되고 있어요. 잠시 후 다시 시도해 주세요.'
+          : isAuthError
+            ? '서버 AI 키 확인이 필요합니다.'
+            : '답변을 불러오는 중 문제가 발생했어요. 다시 시도해 주세요.';
 
     res.status(status).json({
       error: friendlyError,
-      code: isQuota
-        ? 'QUOTA_EXCEEDED'
-        : isUnavailable
-          ? 'SERVICE_UNAVAILABLE'
-          : isAuthError
-            ? 'API_KEY_ERROR'
-            : 'AI_CHAT_FAILED',
+      code: isBillingError
+        ? 'BILLING_CREDITS_DEPLETED'
+        : isQuota
+          ? 'QUOTA_EXCEEDED'
+          : isUnavailable
+            ? 'SERVICE_UNAVAILABLE'
+            : isAuthError
+              ? 'API_KEY_ERROR'
+              : 'AI_CHAT_FAILED',
     });
   }
 });
@@ -2429,7 +2456,9 @@ app.get('/api/reverse-geocode', async (req: Request, res: Response) => {
 
 // Vite dev middleware or production static build serving
 async function startServer() {
-  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.join(__dirname, 'dist'));
+  const distDir = path.join(__dirname, 'dist');
+  const isProd =
+    process.env.NODE_ENV !== 'development' && fs.existsSync(path.join(distDir, 'index.html'));
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -2438,7 +2467,6 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.join(__dirname, 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req: Request, res: Response) => {
       res.sendFile(path.join(distDir, 'index.html'));

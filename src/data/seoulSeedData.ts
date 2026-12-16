@@ -8,12 +8,9 @@ import {
 import seoulSheltersRaw from './seoulShelters.json';
 import { SEONGDONG_CENTER, SEONGDONG_DRAINS } from './seongdongDrains';
 import { VIRTUAL_DRAINS, VIRTUAL_FLOOD_ZONES } from './virtualSeoulData';
+import { DRAIN_PHOTOS } from '../utils/drainImages';
 
-export const DRAIN_IMAGES = {
-  normal: '/src/assets/images/drain_normal_seoul_1795671066908.jpg',
-  caution: '/src/assets/images/drain_caution_leaves_1795671068646.jpg',
-  danger: '/src/assets/images/drain_danger_clogged_1795671068461.jpg',
-} as const;
+export const DRAIN_IMAGES = DRAIN_PHOTOS;
 
 export const SEOUL_DISTRICTS: DistrictOption[] = [
   {

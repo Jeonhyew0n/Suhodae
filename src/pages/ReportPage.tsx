@@ -34,7 +34,11 @@ import { KakaoPostcodeModal, KakaoPostcodeSelection } from '../components/KakaoP
 import { useAppState } from '../context/AppStateContext';
 import { DRAIN_IMAGES, SEOUL_DISTRICTS } from '../data/seoulSeedData';
 import { DrainStatus, GeminiAnalysisResult } from '../types/suhodae';
-import { uploadImageOrCompactDataUrl, validateAndCompressImage } from '../utils/imageUpload';
+import {
+  shrinkDataUrlToMaxChars,
+  uploadImageOrCompactDataUrl,
+  validateAndCompressImage,
+} from '../utils/imageUpload';
 
 type ReportCategory = 'drain' | 'flood';
 type ReportStep = 1 | 2 | 3 | 4;
@@ -529,9 +533,22 @@ export function ReportPage() {
         : reportCategory === 'drain'
           ? DRAIN_IMAGES.caution
           : '';
-      const uploadedExtras = await Promise.all(
+      const rawExtras = await Promise.all(
         extraImages.map((img, i) =>
           uploadImageOrCompactDataUrl(authUser.uid, 'reports', `extra-${ts}-${i}`, img),
+        ),
+      );
+      const inlineMainLen = uploadedMain.startsWith('data:image/') ? uploadedMain.length : 0;
+      const inlineExtras = rawExtras.filter((img) => img.startsWith('data:image/'));
+      const perExtraBudget =
+        inlineExtras.length > 0
+          ? Math.max(60000, Math.floor((620000 - inlineMainLen) / inlineExtras.length))
+          : 250000;
+      const uploadedExtras = await Promise.all(
+        rawExtras.map((img) =>
+          img.startsWith('data:image/')
+            ? shrinkDataUrlToMaxChars(img, perExtraBudget, 560)
+            : Promise.resolve(img),
         ),
       );
 
@@ -630,9 +647,11 @@ export function ReportPage() {
       return;
     }
     try {
-      const uploadedImg = photoDataUrl
+      const rawCleanupImg = photoDataUrl
         ? await uploadImageOrCompactDataUrl(authUser.uid, 'cleanups', `evt-${Date.now()}`, photoDataUrl)
         : undefined;
+      const uploadedImg =
+        rawCleanupImg && rawCleanupImg.length <= 350000 ? rawCleanupImg : undefined;
       const titleVal = recruitTitle.trim() || `${address} 빗물받이 청소팀`;
       const descVal =
         recruitDesc.trim() ||

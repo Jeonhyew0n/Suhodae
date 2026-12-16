@@ -128,7 +128,11 @@ export async function ensureUserInitialized(params: {
       });
     }
 
-    await syncPointBalanceTo3000(params.uid);
+    try {
+      await syncPointBalanceTo3000(params.uid);
+    } catch {
+      // Non-fatal test point adjustment
+    }
 
     const latest = await getDoc(userRef);
     const data = latest.data();
@@ -192,24 +196,30 @@ async function syncPointBalanceTo3000(uid: string): Promise<void> {
       }
 
       const bal = balSnap.data() as PointBalance;
-      const currentBalance = Number(bal.balance) || 0;
+      const totalEarned = Number(bal.totalEarned) || 0;
+      const totalSpent = Number(bal.totalSpent) || 0;
+      const totalRevoked = Number(bal.totalRevoked) || 0;
+      const currentBalance = totalEarned - totalSpent - totalRevoked;
 
-      if (currentBalance === TARGET_BALANCE) {
+      if (currentBalance === TARGET_BALANCE || currentBalance < 0) {
         done = true;
         return;
       }
 
       if (currentBalance > TARGET_BALANCE) {
         const diff = currentBalance - TARGET_BALANCE;
-        const chunk = Math.min(diff, 1000);
-        const nextRevoked = (Number(bal.totalRevoked) || 0) + chunk;
-        const nextBalance =
-          (Number(bal.totalEarned) || 0) - (Number(bal.totalSpent) || 0) - nextRevoked;
+        const chunk = Math.min(diff, 1000, currentBalance);
+        if (chunk <= 0) {
+          done = true;
+          return;
+        }
+        const nextRevoked = totalRevoked + chunk;
+        const nextBalance = totalEarned - totalSpent - nextRevoked;
 
         tx.update(balanceRef, {
-          balance: Math.max(0, nextBalance),
-          totalEarned: Number(bal.totalEarned) || 0,
-          totalSpent: Number(bal.totalSpent) || 0,
+          balance: nextBalance,
+          totalEarned,
+          totalSpent,
           totalRevoked: nextRevoked,
           updatedAt: serverTimestamp(),
         });
@@ -231,15 +241,18 @@ async function syncPointBalanceTo3000(uid: string): Promise<void> {
       } else {
         const needed = TARGET_BALANCE - currentBalance;
         const chunk = Math.min(needed, 1000);
-        const nextEarned = (Number(bal.totalEarned) || 0) + chunk;
-        const nextBalance =
-          nextEarned - (Number(bal.totalSpent) || 0) - (Number(bal.totalRevoked) || 0);
+        if (chunk <= 0) {
+          done = true;
+          return;
+        }
+        const nextEarned = totalEarned + chunk;
+        const nextBalance = nextEarned - totalSpent - totalRevoked;
 
         tx.update(balanceRef, {
           balance: nextBalance,
           totalEarned: nextEarned,
-          totalSpent: Number(bal.totalSpent) || 0,
-          totalRevoked: Number(bal.totalRevoked) || 0,
+          totalSpent,
+          totalRevoked,
           updatedAt: serverTimestamp(),
         });
 
@@ -277,13 +290,19 @@ export async function updateUserProfileDoc(
   updates: { displayName: string; region: string; photoURL?: string },
 ): Promise<void> {
   try {
+    const safeDisplayName = (updates.displayName || '').trim().slice(0, 40) || '수호대원';
+    const rawRegion = (updates.region || '').trim().slice(0, 80);
+    const safeRegion = rawRegion.length >= 2 ? rawRegion : '위치 미설정';
     const payload: Record<string, unknown> = {
-      displayName: updates.displayName.trim().slice(0, 40),
-      region: updates.region,
+      displayName: safeDisplayName,
+      region: safeRegion,
       updatedAt: serverTimestamp(),
     };
     if (updates.photoURL !== undefined) {
-      payload.photoURL = updates.photoURL;
+      const safePhoto = updates.photoURL.trim();
+      if (safePhoto.length <= 2000) {
+        payload.photoURL = safePhoto;
+      }
     }
     await updateDoc(doc(db, 'users', uid), payload);
   } catch (err) {
@@ -536,6 +555,9 @@ export async function createDrainReportDoc(params: {
   const safeReportType = (params.reportType || '').trim().slice(0, 40) || '기타';
   const safeDescription = (params.description || '').trim().slice(0, 500);
 
+  const safeImageUrl =
+    params.imageURL && params.imageURL.length <= 350000 ? params.imageURL : '';
+
   try {
     await setDoc(doc(db, 'drain_reports', reportId), {
       reportId,
@@ -551,9 +573,9 @@ export async function createDrainReportDoc(params: {
       reportType: safeReportType,
       situations: params.situations.slice(0, 10),
       description: safeDescription,
-      ...(params.imageURL ? { imageURL: params.imageURL } : {}),
+      ...(safeImageUrl ? { imageURL: safeImageUrl } : {}),
       ...(params.extraImages && params.extraImages.length > 0
-        ? { extraImages: params.extraImages.slice(0, 4) }
+        ? { extraImages: params.extraImages.filter((x) => x.length <= 350000).slice(0, 4) }
         : {}),
       ...(params.aiAnalysis ? { aiAnalysis: params.aiAnalysis } : {}),
       createdAt: serverTimestamp(),
@@ -568,22 +590,28 @@ export async function createDrainReportDoc(params: {
       description: `${isFloodReport ? '침수 제보' : '빗물받이 제보'} (${safeAddress.slice(0, 40)})`,
     });
 
-    const notifId = generateSafeId('notif');
-    await setDoc(doc(db, 'notifications', notifId), {
-      notificationId: notifId,
-      userId: params.uid,
-      type: (isFloodReport ? '침수 위험' : '빗물받이 제보') as NotificationType,
-      title: isFloodReport ? '침수 제보 접수 완료 (+50P)' : '빗물받이 제보 접수 완료 (+50P)',
-      content: isFloodReport
-        ? `${safeAddress} 침수 제보가 침수 위험 지도에 실시간 반영되었습니다.`
-        : `${safeAddress} 제보가 빗물받이 지도에 실시간 반영되었습니다.`,
-      relatedId: reportId,
-      targetPath: isFloodReport
-        ? `/map?mode=emergency&tab=report&focusDrainId=${encodeURIComponent(reportId)}&lat=${params.lat}&lng=${params.lng}`
-        : `/map?mode=normal&tab=drain&focusDrainId=${encodeURIComponent(reportId)}&lat=${params.lat}&lng=${params.lng}`,
-      isRead: false,
-      createdAt: serverTimestamp(),
-    });
+    try {
+      const notifId = generateSafeId('notif');
+      await setDoc(doc(db, 'notifications', notifId), {
+        notificationId: notifId,
+        userId: params.uid,
+        type: (isFloodReport ? '침수 위험' : '빗물받이 제보') as NotificationType,
+        title: (isFloodReport ? '침수 제보 접수 완료 (+50P)' : '빗물받이 제보 접수 완료 (+50P)').slice(0, 100),
+        content: (isFloodReport
+          ? `${safeAddress} 침수 제보가 침수 위험 지도에 실시간 반영되었습니다.`
+          : `${safeAddress} 제보가 빗물받이 지도에 실시간 반영되었습니다.`
+        ).slice(0, 300),
+        relatedId: reportId,
+        targetPath: (isFloodReport
+          ? `/map?mode=emergency&tab=report&focusDrainId=${encodeURIComponent(reportId)}&lat=${params.lat}&lng=${params.lng}`
+          : `/map?mode=normal&tab=drain&focusDrainId=${encodeURIComponent(reportId)}&lat=${params.lat}&lng=${params.lng}`
+        ).slice(0, 120),
+        isRead: false,
+        createdAt: serverTimestamp(),
+      });
+    } catch {
+      // Ignore secondary notification failure after report & points succeeded
+    }
 
     return { reportId, manageNo, pointsAwarded: POINT_POLICY.REPORT_CREATE };
   } catch (err) {
@@ -674,15 +702,20 @@ export async function createReviewDoc(params: {
   content: string;
   checks: string[];
 }): Promise<string> {
+  const safeContent = (params.content || '').trim().slice(0, 400);
+  if (!safeContent) {
+    throw new Error('리뷰 내용을 입력해 주세요.');
+  }
+  const safeRating = Math.min(5, Math.max(1, Math.round(Number(params.rating) || 5)));
   const reviewId = generateSafeId('rev');
   try {
     await setDoc(doc(db, 'reviews', reviewId), {
       reviewId,
       facilityId: params.facilityId,
       userId: params.uid,
-      authorName: params.authorName.slice(0, 40),
-      rating: params.rating,
-      content: params.content.slice(0, 400),
+      authorName: (params.authorName || '').trim().slice(0, 40) || '수호대원',
+      rating: safeRating,
+      content: safeContent,
       checks: params.checks.slice(0, 8),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -705,10 +738,15 @@ export async function updateReviewDoc(
   reviewId: string,
   updates: { rating: number; content: string; checks: string[] },
 ): Promise<void> {
+  const safeContent = (updates.content || '').trim().slice(0, 400);
+  if (!safeContent) {
+    throw new Error('리뷰 내용을 입력해 주세요.');
+  }
+  const safeRating = Math.min(5, Math.max(1, Math.round(Number(updates.rating) || 5)));
   try {
     await updateDoc(doc(db, 'reviews', reviewId), {
-      rating: updates.rating,
-      content: updates.content.slice(0, 400),
+      rating: safeRating,
+      content: safeContent,
       checks: updates.checks.slice(0, 8),
       updatedAt: serverTimestamp(),
     });
@@ -765,6 +803,10 @@ export async function createIncorrectReportDoc(params: {
   reportType: IncorrectInfoReport['reportType'];
   reason: string;
 }): Promise<string> {
+  const safeReason = (params.reason || '').trim().slice(0, 400);
+  if (!safeReason) {
+    throw new Error('수정 요청 사유를 입력해 주세요.');
+  }
   const reportId = generateSafeId('inc');
   try {
     await setDoc(doc(db, 'incorrect_reports', reportId), {
@@ -772,7 +814,7 @@ export async function createIncorrectReportDoc(params: {
       facilityId: params.facilityId,
       userId: params.uid,
       reportType: params.reportType,
-      reason: params.reason.slice(0, 400),
+      reason: safeReason,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -787,10 +829,14 @@ export async function updateIncorrectReportDoc(
   reportType: IncorrectInfoReport['reportType'],
   reason: string,
 ): Promise<void> {
+  const safeReason = (reason || '').trim().slice(0, 400);
+  if (!safeReason) {
+    throw new Error('수정 요청 사유를 입력해 주세요.');
+  }
   try {
     await updateDoc(doc(db, 'incorrect_reports', reportId), {
       reportType,
-      reason: reason.slice(0, 400),
+      reason: safeReason,
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
@@ -863,6 +909,11 @@ export async function createCleanupEventAndPost(params: {
   const safeDescription = (params.description || '').trim().slice(0, 600);
   const safeContent = (params.description || '').trim().slice(0, 1000) || safeTitleFinal;
 
+  const safeDate = (params.date || '').trim().slice(0, 30);
+  const safeTime = (params.time || '').trim().slice(0, 20);
+  const safeImageUrl =
+    params.imageURL && params.imageURL.length <= 350000 ? params.imageURL : undefined;
+
   try {
     const batch = writeBatch(db);
     batch.set(doc(db, 'cleanup_events', eventId), {
@@ -874,13 +925,13 @@ export async function createCleanupEventAndPost(params: {
       address: safeAddressFinal,
       lat: params.lat,
       lng: params.lng,
-      date: (params.date || '').slice(0, 30),
-      time: (params.time || '').slice(0, 20),
+      date: safeDate,
+      time: safeTime,
       capacity: Math.max(2, Math.min(20, params.capacity)),
       participantIds: [params.uid],
       participantNames: [safeAuthorName],
       description: safeDescription,
-      ...(params.imageURL ? { imageURL: params.imageURL } : {}),
+      ...(safeImageUrl ? { imageURL: safeImageUrl } : {}),
       riskLevel: params.riskLevel,
       status: 'recruiting',
       createdAt: serverTimestamp(),
@@ -895,7 +946,7 @@ export async function createCleanupEventAndPost(params: {
       title: safeTitleFinal,
       content: safeContent,
       location: safeAddressFinal,
-      ...(params.imageURL ? { imageURL: params.imageURL } : {}),
+      ...(safeImageUrl ? { imageURL: safeImageUrl } : {}),
       linkedEventId: eventId,
       likedBy: [],
       likesCount: 0,
@@ -906,18 +957,22 @@ export async function createCleanupEventAndPost(params: {
 
     await batch.commit();
 
-    const notifId = generateSafeId('notif');
-    await setDoc(doc(db, 'notifications', notifId), {
-      notificationId: notifId,
-      userId: params.uid,
-      type: '청소팀 모집' as NotificationType,
-      title: '청소팀 모집 글이 등록되었습니다',
-      content: `${params.title} (${params.date} ${params.time}) 모집이 시작되었습니다.`,
-      relatedId: eventId,
-      targetPath: `/cleanup/${eventId}`,
-      isRead: false,
-      createdAt: serverTimestamp(),
-    });
+    try {
+      const notifId = generateSafeId('notif');
+      await setDoc(doc(db, 'notifications', notifId), {
+        notificationId: notifId,
+        userId: params.uid,
+        type: '청소팀 모집' as NotificationType,
+        title: '청소팀 모집 글이 등록되었습니다',
+        content: `${safeTitleFinal} (${safeDate} ${safeTime}) 모집이 시작되었습니다.`.slice(0, 300),
+        relatedId: eventId,
+        targetPath: `/cleanup/${eventId}`,
+        isRead: false,
+        createdAt: serverTimestamp(),
+      });
+    } catch {
+      // Ignore secondary notification failure after primary event creation succeeded
+    }
 
     return { eventId, postId };
   } catch (err) {
@@ -963,9 +1018,14 @@ export async function toggleJoinCleanupEvent(params: {
         }
 
         const safeAuthorName = (seed.authorName || '').trim().slice(0, 40) || safeDisplayName;
-        const safeTitle = (seed.title || '').trim().slice(0, 120) || '빗물받이 청소팀';
-        const safeDistrict = (seed.district || '').trim().slice(0, 60) || '서울특별시 강남구';
-        const safeAddress = (seed.address || '').trim().slice(0, 200) || safeDistrict;
+        const rawSeedTitle = (seed.title || '').trim().slice(0, 120);
+        const safeTitle = rawSeedTitle.length >= 2 ? rawSeedTitle : '빗물받이 청소팀';
+        const rawSeedDistrict = (seed.district || '').trim().slice(0, 60);
+        const safeDistrict = rawSeedDistrict.length >= 2 ? rawSeedDistrict : '서울특별시 강남구';
+        const rawSeedAddress = (seed.address || '').trim().slice(0, 200);
+        const safeAddress = rawSeedAddress.length >= 2 ? rawSeedAddress : safeDistrict;
+        const safeSeedImage =
+          seed.imageURL && seed.imageURL.length <= 350000 ? seed.imageURL : undefined;
         const nextStatus: CleanupEvent['status'] = ids.length >= capacity ? 'full' : 'recruiting';
 
         tx.set(eventRef, {
@@ -983,7 +1043,7 @@ export async function toggleJoinCleanupEvent(params: {
           participantIds: ids.slice(0, 20),
           participantNames: names.slice(0, 20),
           description: (seed.description || '').slice(0, 600),
-          ...(seed.imageURL ? { imageURL: seed.imageURL } : {}),
+          ...(safeSeedImage ? { imageURL: safeSeedImage } : {}),
           riskLevel: seed.riskLevel || '주의',
           status: nextStatus,
           createdAt: serverTimestamp(),
@@ -1090,7 +1150,7 @@ export async function toggleJoinCleanupEvent(params: {
           userId: params.uid,
           type: '청소팀 모집' as NotificationType,
           title: '청소팀 참여 신청 완료',
-          content: `${txResult.title} (${txResult.date} ${txResult.time}) 참여 신청이 확정되었습니다.`,
+          content: `${txResult.title} (${txResult.date} ${txResult.time}) 참여 신청이 확정되었습니다.`.slice(0, 300),
           relatedId: params.eventId,
           targetPath: `/cleanup/${params.eventId}`,
           isRead: false,
@@ -1127,13 +1187,17 @@ export async function updateCleanupEventDoc(
     description: string;
   },
 ): Promise<void> {
+  const safeTitle = (updates.title || '').trim().slice(0, 120);
+  if (safeTitle.length < 2) {
+    throw new Error('모집 제목은 2자 이상 입력해 주세요.');
+  }
   try {
     await updateDoc(doc(db, 'cleanup_events', eventId), {
-      title: updates.title.slice(0, 120),
-      date: updates.date,
-      time: updates.time,
-      capacity: Math.max(2, Math.min(20, updates.capacity)),
-      description: updates.description.slice(0, 600),
+      title: safeTitle,
+      date: (updates.date || '').trim().slice(0, 30),
+      time: (updates.time || '').trim().slice(0, 20),
+      capacity: Math.max(2, Math.min(20, Number(updates.capacity) || 5)),
+      description: (updates.description || '').trim().slice(0, 600),
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
@@ -1166,20 +1230,24 @@ export async function createCleanupCertificationDoc(params: {
   }
 
   const certificationId = generateSafeId('cert');
-  const postId = generateSafeId('post');
+  const safeAuthorName = (params.authorName || '').trim().slice(0, 40) || '수호대원';
+  const rawAddress = (params.address || '').trim().slice(0, 200);
+  const safeAddress = rawAddress.length >= 2 ? rawAddress : '서울특별시';
+  const safeBeforeImage = params.beforeImage.slice(0, 350000);
+  const safeAfterImage = params.afterImage.slice(0, 350000);
 
   try {
     await setDoc(doc(db, 'cleanup_certifications', certificationId), {
       certificationId,
       userId: params.uid,
-      authorName: params.authorName.slice(0, 40),
-      ...(params.eventId ? { eventId: params.eventId } : {}),
-      address: params.address.slice(0, 200),
+      authorName: safeAuthorName,
+      ...(params.eventId ? { eventId: params.eventId.slice(0, 128) } : {}),
+      address: safeAddress,
       lat: params.lat,
       lng: params.lng,
-      beforeImage: params.beforeImage,
-      afterImage: params.afterImage,
-      description: params.description.slice(0, 500),
+      beforeImage: safeBeforeImage,
+      afterImage: safeAfterImage,
+      description: (params.description || '').trim().slice(0, 500),
       aiVerification: params.aiVerification,
       status: 'approved',
       createdAt: serverTimestamp(),
@@ -1191,39 +1259,44 @@ export async function createCleanupCertificationDoc(params: {
       category: 'cleaning',
       relatedId: certificationId,
       amount: POINT_POLICY.CLEANUP_CERT,
-      description: `빗물받이 청소 완료 인증 (${params.address.slice(0, 40)})`,
+      description: `빗물받이 청소 완료 인증 (${safeAddress.slice(0, 40)})`,
     });
 
-    // Auto-share completion to community feed
-    await setDoc(doc(db, 'community_posts', postId), {
-      postId,
-      userId: params.uid,
-      authorName: params.authorName.slice(0, 40),
-      category: '자유 소통' as CommunityCategory,
-      title: `${params.address} 빗물받이 청소를 완료했습니다!`,
-      content: params.description.slice(0, 1000) || '깨끗하게 정비하여 배수 흐름을 확보했습니다.',
-      location: params.address.slice(0, 200),
-      imageURL: params.afterImage,
-      likedBy: [],
-      likesCount: 0,
-      commentCount: 0,
-      pointsBadge: POINT_POLICY.CLEANUP_CERT,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    if (
+      params.eventId &&
+      !params.eventId.startsWith('post-') &&
+      params.eventId !== 'seed-event-yeoksam-01'
+    ) {
+      try {
+        const eventRef = doc(db, 'cleanup_events', params.eventId);
+        const eventSnap = await getDoc(eventRef);
+        if (eventSnap.exists() && eventSnap.data().status !== 'completed') {
+          await updateDoc(eventRef, {
+            status: 'completed',
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch {
+        // Non-fatal if cleanup event completion status update fails after cert & points succeeded
+      }
+    }
 
-    const notifId = generateSafeId('notif');
-    await setDoc(doc(db, 'notifications', notifId), {
-      notificationId: notifId,
-      userId: params.uid,
-      type: '청소 인증' as NotificationType,
-      title: '청소 인증 승인 완료 (+100P)',
-      content: `${params.address} 청소 전·후 인증이 완료되어 100P가 적립되었습니다.`,
-      relatedId: certificationId,
-      targetPath: '/profile',
-      isRead: false,
-      createdAt: serverTimestamp(),
-    });
+    try {
+      const notifId = generateSafeId('notif');
+      await setDoc(doc(db, 'notifications', notifId), {
+        notificationId: notifId,
+        userId: params.uid,
+        type: '청소 인증' as NotificationType,
+        title: '청소 인증 승인 완료 (+100P)',
+        content: `${safeAddress} 청소 전·후 인증이 완료되어 100P가 적립되었습니다.`.slice(0, 300),
+        relatedId: certificationId,
+        targetPath: '/profile',
+        isRead: false,
+        createdAt: serverTimestamp(),
+      });
+    } catch {
+      // Ignore secondary notification failure after primary cert & points succeeded
+    }
 
     return { certificationId, pointsAwarded: POINT_POLICY.CLEANUP_CERT };
   } catch (err) {
@@ -1258,17 +1331,28 @@ export async function createCommunityPostDoc(params: {
   location: string;
   imageURL?: string;
 }): Promise<string> {
+  const safeTitle = (params.title || '').trim().slice(0, 120);
+  const safeContent = (params.content || '').trim().slice(0, 1000);
+  if (safeTitle.length < 2) {
+    throw new Error('제목을 2자 이상 입력해 주세요.');
+  }
+  if (!safeContent) {
+    throw new Error('내용을 입력해 주세요.');
+  }
+  const safeImageUrl =
+    params.imageURL && params.imageURL.length <= 350000 ? params.imageURL : undefined;
+
   const postId = generateSafeId('post');
   try {
     await setDoc(doc(db, 'community_posts', postId), {
       postId,
       userId: params.uid,
-      authorName: params.authorName.slice(0, 40),
+      authorName: (params.authorName || '').trim().slice(0, 40) || '수호대원',
       category: params.category,
-      title: params.title.slice(0, 120),
-      content: params.content.slice(0, 1000),
-      location: params.location.slice(0, 200),
-      ...(params.imageURL ? { imageURL: params.imageURL } : {}),
+      title: safeTitle,
+      content: safeContent,
+      location: (params.location || '').trim().slice(0, 200),
+      ...(safeImageUrl ? { imageURL: safeImageUrl } : {}),
       likedBy: [],
       likesCount: 0,
       commentCount: 0,
@@ -1290,12 +1374,20 @@ export async function updateCommunityPostDoc(
     location: string;
   },
 ): Promise<void> {
+  const safeTitle = (updates.title || '').trim().slice(0, 120);
+  const safeContent = (updates.content || '').trim().slice(0, 1000);
+  if (safeTitle.length < 2) {
+    throw new Error('제목을 2자 이상 입력해 주세요.');
+  }
+  if (!safeContent) {
+    throw new Error('내용을 입력해 주세요.');
+  }
   try {
     await updateDoc(doc(db, 'community_posts', postId), {
       category: updates.category,
-      title: updates.title.slice(0, 120),
-      content: updates.content.slice(0, 1000),
-      location: updates.location.slice(0, 200),
+      title: safeTitle,
+      content: safeContent,
+      location: (updates.location || '').trim().slice(0, 200),
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
@@ -1325,7 +1417,7 @@ export async function ensureCommunityStarterPost(
       await setDoc(postRef, {
         postId: post.postId,
         userId: uid,
-        authorName: post.authorName.slice(0, 40),
+        authorName: (post.authorName || '').trim().slice(0, 40) || '수호대원',
         category: post.category,
         title: post.title.slice(0, 120),
         content: post.content.slice(0, 1000),
@@ -1349,7 +1441,7 @@ export async function ensureCommunityStarterPost(
           commentId: cmt.commentId,
           postId: post.postId,
           userId: uid,
-          authorName: cmt.authorName.slice(0, 40),
+          authorName: (cmt.authorName || '').trim().slice(0, 40) || '수호대원',
           content: cmt.content.slice(0, 400),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -1424,6 +1516,10 @@ export async function createCommentDoc(params: {
   content: string;
   starterPost?: CommunityPost;
 }): Promise<string> {
+  const safeContent = (params.content || '').trim().slice(0, 400);
+  if (!safeContent) {
+    throw new Error('댓글 내용을 입력해 주세요.');
+  }
   const commentId = generateSafeId('cmt');
   try {
     if (params.starterPost && params.postId.startsWith('seed-post-')) {
@@ -1436,8 +1532,8 @@ export async function createCommentDoc(params: {
       commentId,
       postId: params.postId,
       userId: params.uid,
-      authorName: params.authorName.slice(0, 40),
-      content: params.content.slice(0, 400),
+      authorName: (params.authorName || '').trim().slice(0, 40) || '수호대원',
+      content: safeContent,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -1452,9 +1548,13 @@ export async function createCommentDoc(params: {
 }
 
 export async function updateCommentDoc(commentId: string, content: string): Promise<void> {
+  const safeContent = (content || '').trim().slice(0, 400);
+  if (!safeContent) {
+    throw new Error('댓글 내용을 입력해 주세요.');
+  }
   try {
     await updateDoc(doc(db, 'comments', commentId), {
-      content: content.slice(0, 400),
+      content: safeContent,
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
@@ -1464,10 +1564,18 @@ export async function updateCommentDoc(commentId: string, content: string): Prom
 
 export async function deleteCommentDoc(postId: string, commentId: string): Promise<void> {
   try {
-    await deleteDoc(doc(db, 'comments', commentId));
-    await updateDoc(doc(db, 'community_posts', postId), {
-      commentCount: increment(-1),
-      updatedAt: serverTimestamp(),
+    await runTransaction(db, async (tx) => {
+      const postRef = doc(db, 'community_posts', postId);
+      const commentRef = doc(db, 'comments', commentId);
+      const postSnap = await tx.get(postRef);
+      tx.delete(commentRef);
+      if (postSnap.exists()) {
+        const currentCount = Number(postSnap.data().commentCount) || 0;
+        tx.update(postRef, {
+          commentCount: Math.max(0, currentCount - 1),
+          updatedAt: serverTimestamp(),
+        });
+      }
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, `comments/${commentId}`);
@@ -1518,8 +1626,8 @@ export async function awardCourseBonusDoc(params: {
         notificationId: notifId,
         userId: params.uid,
         type: '포인트' as NotificationType,
-        title: `수호 코스 완주 보너스 (+${bonus}P)`,
-        content: `${params.courseName} GPS 드로잉 정화를 완주해 +${bonus}P 보너스가 적립되었습니다.`,
+        title: `수호 코스 완주 보너스 (+${bonus}P)`.slice(0, 100),
+        content: `${params.courseName} GPS 드로잉 정화를 완주해 +${bonus}P 보너스가 적립되었습니다.`.slice(0, 300),
         relatedId: safeRelatedId,
         targetPath: '/profile',
         isRead: false,

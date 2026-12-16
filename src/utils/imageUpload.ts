@@ -35,13 +35,15 @@ export async function validateAndCompressImage(
     const height = Math.max(1, Math.round(img.height * scale));
 
     const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
+    let curW = width;
+    let curH = height;
+    canvas.width = curW;
+    canvas.height = curH;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
       throw new Error('이미지 캔버스 초기화에 실패했습니다.');
     }
-    ctx.drawImage(img, 0, 0, width, height);
+    ctx.drawImage(img, 0, 0, curW, curH);
 
     let q = quality;
     let dataUrl = canvas.toDataURL('image/jpeg', q);
@@ -50,11 +52,70 @@ export async function validateAndCompressImage(
       q -= 0.12;
       dataUrl = canvas.toDataURL('image/jpeg', q);
     }
+    while (dataUrl.length > 310000 && Math.max(curW, curH) > 240) {
+      curW = Math.max(1, Math.round(curW * 0.75));
+      curH = Math.max(1, Math.round(curH * 0.75));
+      canvas.width = curW;
+      canvas.height = curH;
+      ctx.drawImage(img, 0, 0, curW, curH);
+      dataUrl = canvas.toDataURL('image/jpeg', Math.max(0.35, q));
+    }
 
     return { dataUrl, mimeType: 'image/jpeg' };
   } finally {
     URL.revokeObjectURL(bitmapUrl);
   }
+}
+
+export async function shrinkDataUrlToMaxChars(
+  sourceUrl: string,
+  maxChars: number,
+  initialMaxDim = 640,
+): Promise<string> {
+  if (!sourceUrl.startsWith('data:image/') || sourceUrl.length <= maxChars) {
+    return sourceUrl;
+  }
+
+  return new Promise<string>((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      let curDim = Math.min(initialMaxDim, Math.max(img.width, img.height));
+      let out = sourceUrl;
+
+      for (let step = 0; step < 6; step += 1) {
+        const scale = Math.min(1, curDim / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) break;
+        ctx.drawImage(img, 0, 0, width, height);
+
+        for (let q = 0.68; q >= 0.28; q -= 0.12) {
+          out = canvas.toDataURL('image/jpeg', q);
+          if (out.length <= maxChars) {
+            resolve(out);
+            return;
+          }
+        }
+        curDim = Math.max(24, Math.round(curDim * 0.65));
+      }
+
+      resolve(out);
+    };
+    img.onerror = () => resolve(sourceUrl);
+    img.src = sourceUrl;
+  });
+}
+
+export async function compressImageToMaxChars(
+  file: File,
+  maxChars = 1900,
+): Promise<string> {
+  const initial = await validateAndCompressImage(file, 72, 0.55);
+  return shrinkDataUrlToMaxChars(initial.dataUrl, maxChars, 72);
 }
 
 export async function uploadImageOrCompactDataUrl(
@@ -79,7 +140,7 @@ export async function uploadImageOrCompactDataUrl(
     return await Promise.race([uploadTask, timeoutTask]);
   } catch {
     // Fallback to compact JPEG data URL (< 350KB) if Storage bucket isn't provisioned yet
-    return dataUrl;
+    return shrinkDataUrlToMaxChars(dataUrl, 310000, 900);
   }
 }
 

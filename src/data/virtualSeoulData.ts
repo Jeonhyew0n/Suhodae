@@ -1,10 +1,5 @@
 import { DrainFacility, DrainStatus, FloodRiskZone, LatLng } from '../types/suhodae';
-
-const DRAIN_PHOTOS = {
-  normal: '/src/assets/images/drain_normal_seoul_1795671066908.jpg',
-  caution: '/src/assets/images/drain_caution_leaves_1795671068646.jpg',
-  danger: '/src/assets/images/drain_danger_clogged_1795671068461.jpg',
-} as const;
+import { DRAIN_PHOTOS } from '../utils/drainImages';
 
 interface VirtualDrainInput {
   id: string;

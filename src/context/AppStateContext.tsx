@@ -1139,7 +1139,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     return () => {
       unsubs.forEach((fn) => fn());
     };
-  }, [authReady, authUser]);
+  }, [authReady, authUser, authUser?.emailVerified, isTokenVerified]);
 
   const selectedDistrict = useMemo(() => {
     const preset = SEOUL_DISTRICTS.find((d) => d.name === selectedDistrictName);
@@ -1322,7 +1322,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         void updateUserProfileDoc(authUser.uid, {
           displayName: userProfile.displayName,
           region: name,
-        });
+        }).catch(() => {});
       }
       const target = SEOUL_DISTRICTS.find((d) => d.name === name);
       if (target) {

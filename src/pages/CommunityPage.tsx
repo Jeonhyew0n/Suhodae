@@ -2,6 +2,7 @@ import {
   Award,
   Bell,
   Calendar,
+  CheckCircle2,
   ChevronLeft,
   Heart,
   ImagePlus,
@@ -73,6 +74,7 @@ export function CommunityPage() {
     userLocation,
     communityPosts,
     cleanupEvents,
+    cleanupCertifications,
     unreadNotificationCount,
     createPost,
     createCleanupEvent,
@@ -630,30 +632,63 @@ export function CommunityPage() {
                 const eventTime = linkedEvent?.time || '14:00';
                 const eventAddress = linkedEvent?.address || post.location;
                 const isFull = participantCount >= capacity;
+                const isCompleted = Boolean(
+                  linkedEvent?.status === 'completed' ||
+                    (targetEventId &&
+                      cleanupCertifications.some((c) => c.eventId === targetEventId)),
+                );
 
                 return (
                   <article
                     key={post.postId}
                     onClick={handleOpenPostTarget}
-                    className="rounded-3xl bg-white border border-[#CBE4DE] overflow-hidden shadow-xs hover:border-[#136F78] transition-colors cursor-pointer"
+                    className={`rounded-3xl bg-white border overflow-hidden shadow-xs transition-colors cursor-pointer ${
+                      isCompleted
+                        ? 'border-emerald-200 hover:border-emerald-400'
+                        : 'border-[#CBE4DE] hover:border-[#136F78]'
+                    }`}
                   >
                     {/* 청소팀 모집 상단 배너 */}
-                    <div className="bg-[#E6F4F1] px-3.5 py-2 flex items-center justify-between gap-2 border-b border-[#CBE4DE]">
-                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#0F5961] min-w-0">
-                        <Users className="w-3.5 h-3.5 text-[#136F78] shrink-0" />
-                        <span className="truncate">청소팀 모집 · 함께하면 더 큰 변화를 만들 수 있어요!</span>
-                      </div>
-                      <span
-                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold shrink-0 ${
-                          riskLevel === '위험'
-                            ? 'bg-red-50 text-red-600'
-                            : riskLevel === '주의'
-                              ? 'bg-amber-50 text-amber-700'
-                              : 'bg-emerald-50 text-emerald-700'
+                    <div
+                      className={`px-3.5 py-2 flex items-center justify-between gap-2 border-b ${
+                        isCompleted
+                          ? 'bg-emerald-50 border-emerald-200'
+                          : 'bg-[#E6F4F1] border-[#CBE4DE]'
+                      }`}
+                    >
+                      <div
+                        className={`flex items-center gap-1.5 text-[11px] font-bold min-w-0 ${
+                          isCompleted ? 'text-emerald-800' : 'text-[#0F5961]'
                         }`}
                       >
-                        {riskLevel}
-                      </span>
+                        {isCompleted ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        ) : (
+                          <Users className="w-3.5 h-3.5 text-[#136F78] shrink-0" />
+                        )}
+                        <span className="truncate">
+                          {isCompleted
+                            ? '청소팀 활동 · 완료되었습니다!'
+                            : '청소팀 모집 · 함께하면 더 큰 변화를 만들 수 있어요!'}
+                        </span>
+                      </div>
+                      {isCompleted ? (
+                        <span className="px-2 py-0.5 rounded-md text-[11px] font-bold shrink-0 bg-emerald-600 text-white">
+                          완료되었습니다
+                        </span>
+                      ) : (
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-bold shrink-0 ${
+                            riskLevel === '위험'
+                              ? 'bg-red-50 text-red-600'
+                              : riskLevel === '주의'
+                                ? 'bg-amber-50 text-amber-700'
+                                : 'bg-emerald-50 text-emerald-700'
+                          }`}
+                        >
+                          {riskLevel}
+                        </span>
+                      )}
                     </div>
 
                     {post.imageURL && (
@@ -716,11 +751,27 @@ export function CommunityPage() {
                             <strong className="text-slate-900">
                               {participantCount} / {capacity}명
                             </strong>{' '}
-                            {isFull ? '모집 마감' : '모집중'}
+                            {isCompleted ? (
+                              <span className="font-bold text-emerald-700">· 완료되었습니다</span>
+                            ) : isFull ? (
+                              '모집 마감'
+                            ) : (
+                              '모집중'
+                            )}
                           </span>
                           {isJoinedEvent && (
-                            <span className="ml-1 px-2 py-0.5 rounded-md bg-[#E6F4F1] border border-[#CBE4DE] text-[#0F5961] text-[11px] font-bold">
-                              {isAuthorPost ? '글쓴이 참여 중' : '참여 신청 완료'}
+                            <span
+                              className={`ml-1 px-2 py-0.5 rounded-md border text-[11px] font-bold ${
+                                isCompleted
+                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                  : 'bg-[#E6F4F1] border-[#CBE4DE] text-[#0F5961]'
+                              }`}
+                            >
+                              {isCompleted
+                                ? '활동 완료'
+                                : isAuthorPost
+                                  ? '글쓴이 참여 중'
+                                  : '참여 신청 완료'}
                             </span>
                           )}
                         </p>
@@ -764,10 +815,22 @@ export function CommunityPage() {
                             e.stopPropagation();
                             handleOpenPostTarget();
                           }}
-                          className="flex-1 min-h-[38px] rounded-xl bg-[#136F78] hover:bg-[#0F5961] text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                          className={`flex-1 min-h-[38px] rounded-xl text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                            isCompleted
+                              ? 'bg-emerald-600 hover:bg-emerald-700'
+                              : 'bg-[#136F78] hover:bg-[#0F5961]'
+                          }`}
                         >
-                          <Users className="w-4 h-4" />
-                          {isJoinedEvent ? '모집 상세 · 청소 인증하기' : '청소팀 모집 페이지 보기'}
+                          {isCompleted ? (
+                            <CheckCircle2 className="w-4 h-4" />
+                          ) : (
+                            <Users className="w-4 h-4" />
+                          )}
+                          {isCompleted
+                            ? '완료되었습니다 · 상세 보기'
+                            : isJoinedEvent
+                              ? '모집 상세 · 청소 인증하기'
+                              : '청소팀 모집 페이지 보기'}
                         </button>
 
                         {linkedEvent && (
@@ -1041,21 +1104,47 @@ export function CommunityPage() {
                   {selectedPost.content}
                 </p>
 
-                {(selectedPost.linkedEventId || selectedPost.category === '청소팀 모집') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const target =
-                        selectedPost.linkedEventId || `post-${selectedPost.postId}`;
-                      setSelectedPostId(null);
-                      navigate(`/cleanup/${target}`);
-                    }}
-                    className="w-full min-h-[44px] rounded-xl bg-[#E6F4F1] text-[#0F5961] text-xs font-bold flex items-center justify-center gap-1.5 border border-[#CBE4DE]"
-                  >
-                    <Users className="w-4 h-4" />
-                    청소팀 모집 페이지로 이동하기
-                  </button>
-                )}
+                {(selectedPost.linkedEventId || selectedPost.category === '청소팀 모집') &&
+                  (() => {
+                    const selectedTargetId =
+                      selectedPost.linkedEventId || `post-${selectedPost.postId}`;
+                    const selectedLinked = cleanupEvents.find(
+                      (e) =>
+                        e.eventId === selectedTargetId ||
+                        (selectedPost.category === '청소팀 모집' &&
+                          e.userId === selectedPost.userId &&
+                          e.title === selectedPost.title),
+                    );
+                    const isSelectedCompleted = Boolean(
+                      selectedLinked?.status === 'completed' ||
+                        cleanupCertifications.some(
+                          (c) => c.eventId === (selectedLinked?.eventId || selectedTargetId),
+                        ),
+                    );
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedPostId(null);
+                          navigate(`/cleanup/${selectedLinked?.eventId || selectedTargetId}`);
+                        }}
+                        className={`w-full min-h-[44px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border ${
+                          isSelectedCompleted
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-[#E6F4F1] text-[#0F5961] border-[#CBE4DE]'
+                        }`}
+                      >
+                        {isSelectedCompleted ? (
+                          <CheckCircle2 className="w-4 h-4" />
+                        ) : (
+                          <Users className="w-4 h-4" />
+                        )}
+                        {isSelectedCompleted
+                          ? '완료되었습니다 · 상세 보기'
+                          : '청소팀 모집 페이지로 이동하기'}
+                      </button>
+                    );
+                  })()}
 
                 <div className="flex items-center justify-between pt-2 border-t border-slate-100">
                   <button

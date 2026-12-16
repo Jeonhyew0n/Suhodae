@@ -31,7 +31,11 @@ import { GIFTICON_CATALOG, SEOUL_DISTRICTS } from '../data/seoulSeedData';
 import { normalizeCleanupParticipants } from '../services/firestoreService';
 import { CleanupEvent, DrainFacility, GifticonCatalogItem } from '../types/suhodae';
 import { pickFloodPhoto } from '../utils/floodImages';
-import { uploadImageOrCompactDataUrl, validateAndCompressImage } from '../utils/imageUpload';
+import {
+  compressImageToMaxChars,
+  uploadImageOrCompactDataUrl,
+  validateAndCompressImage,
+} from '../utils/imageUpload';
 
 type ProfileTab = 'activities' | 'ledger' | 'gifticons';
 type LedgerFilter = 'all' | 'earn' | 'spend' | 'revoke';
@@ -185,30 +189,34 @@ export function ProfilePage() {
         if (knownIds.has(`post-${p.postId}`)) return false;
         return !baseEvents.some((e) => e.userId === p.userId && e.title === p.title);
       })
-      .map((p) => ({
-        eventId: p.linkedEventId || `post-${p.postId}`,
-        userId: p.userId,
-        authorName: p.authorName,
-        title: p.title,
-        district: p.location.split(' ').slice(0, 2).join(' ') || '서울특별시',
-        address: p.location || '서울특별시',
-        lat: 37.5665,
-        lng: 126.978,
-        date: p.createdAt,
-        time: '14:00',
-        capacity: 5,
-        participantIds: [p.userId],
-        participantNames: [p.authorName || '수호대원'],
-        description: p.content,
-        imageURL: p.imageURL,
-        riskLevel: '주의',
-        status: 'recruiting',
-        createdAt: p.createdAt,
-        updatedAt: p.updatedAt,
-      }));
+      .map((p) => {
+        const mappedId = p.linkedEventId || `post-${p.postId}`;
+        const isPostCertCompleted = cleanupCertifications.some((c) => c.eventId === mappedId);
+        return {
+          eventId: mappedId,
+          userId: p.userId,
+          authorName: p.authorName,
+          title: p.title,
+          district: p.location.split(' ').slice(0, 2).join(' ') || '서울특별시',
+          address: p.location || '서울특별시',
+          lat: 37.5665,
+          lng: 126.978,
+          date: p.createdAt,
+          time: '14:00',
+          capacity: 5,
+          participantIds: [p.userId],
+          participantNames: [p.authorName || '수호대원'],
+          description: p.content,
+          imageURL: p.imageURL,
+          riskLevel: '주의' as const,
+          status: (isPostCertCompleted ? 'completed' : 'recruiting') as CleanupEvent['status'],
+          createdAt: p.createdAt,
+          updatedAt: p.updatedAt,
+        };
+      });
 
     return [...baseEvents, ...unlinkedAuthoredPosts];
-  }, [cleanupEvents, communityPosts, authUser?.uid]);
+  }, [cleanupEvents, cleanupCertifications, communityPosts, authUser?.uid]);
 
   const myCertifications = useMemo(
     () => cleanupCertifications.filter((c) => c.userId === authUser?.uid),
@@ -246,8 +254,10 @@ export function ProfilePage() {
       );
       // Firestore rule enforces photoURL <= 2000 bytes; fallback to micro-avatar if Storage unavailable
       if (finalUrl.length > 1950) {
-        const tiny = await validateAndCompressImage(file, 56, 0.45);
-        finalUrl = tiny.dataUrl.slice(0, 1950);
+        finalUrl = await compressImageToMaxChars(file, 1900);
+        if (finalUrl.length > 1950) {
+          throw new Error('프로필 이미지 용량을 2KB 이하로 줄이지 못했습니다. 더 단순한 이미지를 선택해 주세요.');
+        }
       }
       await updateProfile({
         displayName: userProfile.displayName,
@@ -262,11 +272,15 @@ export function ProfilePage() {
 
   const handleRemoveAvatar = async () => {
     if (!userProfile) return;
-    await updateProfile({
-      displayName: userProfile.displayName,
-      region: userProfile.region,
-      photoURL: '',
-    });
+    try {
+      await updateProfile({
+        displayName: userProfile.displayName,
+        region: userProfile.region,
+        photoURL: '',
+      });
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : '프로필 사진 삭제에 실패했습니다.', 'warning');
+    }
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -576,7 +590,7 @@ export function ProfilePage() {
               <div>
                 <p className="text-sm font-bold text-[#0F5961]">빗물받이 청소 전·후 인증 (+100P)</p>
                 <p className="text-xs text-slate-700 mt-0.5">
-                  직접 청소한 전·후 사진을 올리면 즉시 포인트가 적립되고 커뮤니티에 공유됩니다.
+                  직접 청소한 전·후 사진을 올리면 AI 검증 후 즉시 포인트가 적립됩니다.
                 </p>
               </div>
               <button
@@ -753,22 +767,35 @@ export function ProfilePage() {
                 </p>
               ) : (
                 <div className="space-y-2">
-                  {myEvents.map((evt) => (
-                    <button
-                      key={evt.eventId}
-                      type="button"
-                      onClick={() => navigate(`/cleanup/${evt.eventId}`)}
-                      className="w-full rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] p-3 flex items-center justify-between gap-2 text-left hover:border-[#136F78]/40"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-900 truncate">{evt.title}</p>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          {evt.date} {evt.time} · {evt.participantIds.length}/{evt.capacity}명 참여
-                        </p>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-                    </button>
-                  ))}
+                  {myEvents.map((evt) => {
+                    const isEvtCompleted = Boolean(
+                      evt.status === 'completed' ||
+                        cleanupCertifications.some((c) => c.eventId === evt.eventId),
+                    );
+                    return (
+                      <button
+                        key={evt.eventId}
+                        type="button"
+                        onClick={() => navigate(`/cleanup/${evt.eventId}`)}
+                        className="w-full rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] p-3 flex items-center justify-between gap-2 text-left hover:border-[#136F78]/40"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-xs font-bold text-slate-900 truncate">{evt.title}</p>
+                            {isEvtCompleted && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold shrink-0">
+                                완료되었습니다
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            {evt.date} {evt.time} · {evt.participantIds.length}/{evt.capacity}명 참여
+                          </p>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -897,15 +924,27 @@ export function ProfilePage() {
               ) : (
                 <div className="space-y-2">
                   {myPosts.map((post) => {
-                    const targetPath =
+                    const matchedEvent =
                       post.category === '청소팀 모집'
-                        ? `/cleanup/${
-                            post.linkedEventId ||
-                            cleanupEvents.find(
-                              (e) => e.userId === post.userId && e.title === post.title,
-                            )?.eventId ||
-                            `post-${post.postId}`
-                          }`
+                        ? cleanupEvents.find(
+                            (e) =>
+                              (post.linkedEventId && e.eventId === post.linkedEventId) ||
+                              (e.userId === post.userId && e.title === post.title),
+                          )
+                        : undefined;
+                    const resolvedEventId =
+                      matchedEvent?.eventId ||
+                      post.linkedEventId ||
+                      (post.category === '청소팀 모집' ? `post-${post.postId}` : undefined);
+                    const isPostCompleted = Boolean(
+                      post.category === '청소팀 모집' &&
+                        (matchedEvent?.status === 'completed' ||
+                          (resolvedEventId &&
+                            cleanupCertifications.some((c) => c.eventId === resolvedEventId))),
+                    );
+                    const targetPath =
+                      post.category === '청소팀 모집' && resolvedEventId
+                        ? `/cleanup/${resolvedEventId}`
                         : '/community';
                     return (
                       <button
@@ -915,10 +954,17 @@ export function ProfilePage() {
                         className="w-full rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] p-3 flex items-center justify-between gap-2 text-left hover:border-[#136F78]/40"
                       >
                         <div className="min-w-0">
-                          <p className="text-xs font-bold text-slate-900 truncate">
-                            <span className="text-[#136F78] mr-1">[{post.category}]</span>
-                            {post.title}
-                          </p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-xs font-bold text-slate-900 truncate">
+                              <span className="text-[#136F78] mr-1">[{post.category}]</span>
+                              {post.title}
+                            </p>
+                            {isPostCompleted && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold shrink-0">
+                                완료되었습니다
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[11px] text-slate-500 truncate mt-0.5">
                             {post.location} · {post.createdAt}
                           </p>

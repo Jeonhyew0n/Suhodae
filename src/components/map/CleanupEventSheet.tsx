@@ -37,6 +37,7 @@ export function CleanupEventSheet({ event, userLocation, onClose }: CleanupEvent
   const isAuthor = Boolean(authUser && event.userId === authUser.uid);
   const isJoined = Boolean(authUser && (participantIds.includes(authUser.uid) || isAuthor));
   const isFull = participantIds.length >= event.capacity;
+  const isCompleted = event.status === 'completed';
 
   const distanceText = userLocation
     ? formatDistance(getHaversineDistanceMeters(userLocation, { lat: event.lat, lng: event.lng }))
@@ -66,10 +67,17 @@ export function CleanupEventSheet({ event, userLocation, onClose }: CleanupEvent
       <div className="px-5 pt-2 pb-3 border-b border-slate-100 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5 text-xs mb-1">
-            <span className="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-700 font-bold inline-flex items-center gap-1">
-              <Users className="w-3 h-3" />
-              청소팀 모집
-            </span>
+            {isCompleted ? (
+              <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white font-bold inline-flex items-center gap-1">
+                <CheckCircle2 className="w-3 h-3" />
+                완료되었습니다
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-700 font-bold inline-flex items-center gap-1">
+                <Users className="w-3 h-3" />
+                청소팀 모집
+              </span>
+            )}
             <span className={`px-2 py-0.5 rounded-md border font-semibold ${riskBadgeCls}`}>
               {event.riskLevel}
             </span>
@@ -112,10 +120,15 @@ export function CleanupEventSheet({ event, userLocation, onClose }: CleanupEvent
             </span>
             <span
               className={`px-2 py-0.5 rounded-md text-[11px] font-bold tabular-nums ${
-                isFull ? 'bg-slate-200 text-slate-700' : 'bg-[#E6F4F1] text-[#0F5961]'
+                isCompleted
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : isFull
+                    ? 'bg-slate-200 text-slate-700'
+                    : 'bg-[#E6F4F1] text-[#0F5961]'
               }`}
             >
-              {participantIds.length} / {event.capacity}명 {isFull ? '마감' : '모집중'}
+              {participantIds.length} / {event.capacity}명{' '}
+              {isCompleted ? '· 완료되었습니다' : isFull ? '마감' : '모집중'}
             </span>
           </div>
           {event.description && (
@@ -149,19 +162,26 @@ export function CleanupEventSheet({ event, userLocation, onClose }: CleanupEvent
           </div>
         </div>
 
-        {isJoined && (
-          <div className="rounded-xl bg-[#E6F4F1] border border-[#CBE4DE] px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-[#0F5961]">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-[#136F78]" />
-            <span>
-              {isAuthor
-                ? '내가 등록한 청소팀 모집입니다.'
-                : '참여 신청이 완료된 청소팀입니다.'}
-            </span>
+        {isCompleted ? (
+          <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 flex items-center gap-2 text-xs font-bold text-emerald-700">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+            <span>완료되었습니다</span>
           </div>
+        ) : (
+          isJoined && (
+            <div className="rounded-xl bg-[#E6F4F1] border border-[#CBE4DE] px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-[#0F5961]">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-[#136F78]" />
+              <span>
+                {isAuthor
+                  ? '내가 등록한 청소팀 모집입니다.'
+                  : '참여 신청이 완료된 청소팀입니다.'}
+              </span>
+            </div>
+          )
         )}
 
         <div className="space-y-2 pt-1">
-          {!isAuthor && (
+          {!isAuthor && !isCompleted && (
             <button
               type="button"
               disabled={isToggling || (!isJoined && isFull)}
@@ -201,7 +221,7 @@ export function CleanupEventSheet({ event, userLocation, onClose }: CleanupEvent
             className="w-full min-h-[44px] rounded-2xl bg-[#136F78] hover:bg-[#0F5961] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
           >
             <ExternalLink className="w-4 h-4" />
-            청소팀 모집 페이지 상세 보기
+            {isCompleted ? '완료된 청소팀 상세 보기' : '청소팀 모집 페이지 상세 보기'}
           </button>
         </div>
       </div>

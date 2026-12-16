@@ -21,6 +21,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAppState } from '../../context/AppStateContext';
 import { normalizeCleanupParticipants } from '../../services/firestoreService';
 import { DrainFacility, IncorrectInfoReport, LatLng } from '../../types/suhodae';
+import { isDefaultDrainPhoto } from '../../utils/drainImages';
 import { pickFloodPhoto } from '../../utils/floodImages';
 import { formatDistance, getHaversineDistanceMeters } from '../../utils/geo';
 
@@ -98,8 +99,7 @@ export function DrainDetailSheet({
       drain.name?.includes('침수 제보'),
   );
   const hasCustomNonDrainPhoto = Boolean(
-    drain.reportPhotoUrl ||
-      (drain.photoUrl && !drain.photoUrl.includes('/src/assets/images/drain_')),
+    drain.reportPhotoUrl || (drain.photoUrl && !isDefaultDrainPhoto(drain.photoUrl)),
   );
   const effectivePhotoUrl = isFloodReport
     ? hasCustomNonDrainPhoto
@@ -210,30 +210,40 @@ export function DrainDetailSheet({
     );
   };
 
-  const handleReviewSubmit = (e: React.FormEvent) => {
+  const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reviewContent.trim()) return;
-    if (editingReviewId) {
-      updateReview(editingReviewId, rating, reviewContent.trim(), selectedChecks);
-      setEditingReviewId(null);
-    } else {
-      addReview(drain.id, rating, reviewContent.trim(), selectedChecks);
+    const trimmed = reviewContent.trim();
+    if (!trimmed) return;
+    try {
+      if (editingReviewId) {
+        await updateReview(editingReviewId, rating, trimmed, selectedChecks);
+        setEditingReviewId(null);
+      } else {
+        await addReview(drain.id, rating, trimmed, selectedChecks);
+      }
+      setReviewContent('');
+      setRating(5);
+      setSelectedChecks(isFloodReport ? ['도로 물고임 지속'] : ['배수 양호']);
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : '리뷰 저장에 실패했습니다.', 'warning');
     }
-    setReviewContent('');
-    setRating(5);
-    setSelectedChecks(isFloodReport ? ['도로 물고임 지속'] : ['배수 양호']);
   };
 
-  const handleIncorrectSubmit = (e: React.FormEvent) => {
+  const handleIncorrectSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reportReason.trim()) return;
-    if (editingReportId) {
-      updateIncorrectReport(editingReportId, reportType, reportReason.trim());
-      setEditingReportId(null);
-    } else {
-      addIncorrectReport(drain.id, reportType, reportReason.trim());
+    const trimmed = reportReason.trim();
+    if (!trimmed) return;
+    try {
+      if (editingReportId) {
+        await updateIncorrectReport(editingReportId, reportType, trimmed);
+        setEditingReportId(null);
+      } else {
+        await addIncorrectReport(drain.id, reportType, trimmed);
+      }
+      setReportReason('');
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : '정보 신고 저장에 실패했습니다.', 'warning');
     }
-    setReportReason('');
   };
 
   const handleCleanupSubmit = async (e: React.FormEvent) => {
@@ -341,7 +351,16 @@ export function DrainDetailSheet({
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
-            onClick={() => toggleFavorite(drain.id)}
+            onClick={async () => {
+              try {
+                await toggleFavorite(drain.id);
+              } catch (err: unknown) {
+                showToast(
+                  err instanceof Error ? err.message : '북마크 처리에 실패했습니다.',
+                  'warning',
+                );
+              }
+            }}
             aria-label={isBookmarked ? '북마크 해제' : '북마크 추가'}
             className={`min-w-[40px] min-h-[40px] rounded-xl border flex items-center justify-center transition-colors ${
               isBookmarked
@@ -426,7 +445,7 @@ export function DrainDetailSheet({
                   type="button"
                   onClick={() => {
                     onClose();
-                    navigate('/auth');
+                    navigate('/login');
                   }}
                   className="px-2 py-1 rounded-lg bg-amber-600 text-white font-bold shrink-0 hover:bg-amber-700"
                 >
@@ -929,8 +948,15 @@ export function DrainDetailSheet({
                     <button
                       type="button"
                       onClick={async () => {
-                        await removeDrainReport(drain.id);
-                        onClose();
+                        try {
+                          await removeDrainReport(drain.id);
+                          onClose();
+                        } catch (err: unknown) {
+                          showToast(
+                            err instanceof Error ? err.message : '제보 삭제에 실패했습니다.',
+                            'warning',
+                          );
+                        }
                       }}
                       className="text-red-600 hover:text-red-700 font-semibold inline-flex items-center gap-1"
                     >
@@ -1155,7 +1181,16 @@ export function DrainDetailSheet({
                         </button>
                         <button
                           type="button"
-                          onClick={() => deleteReview(rev.id)}
+                          onClick={async () => {
+                            try {
+                              await deleteReview(rev.id);
+                            } catch (err: unknown) {
+                              showToast(
+                                err instanceof Error ? err.message : '리뷰 삭제에 실패했습니다.',
+                                'warning',
+                              );
+                            }
+                          }}
                           className="text-[11px] font-semibold text-red-600 hover:text-red-700 inline-flex items-center gap-1"
                         >
                           <Trash2 className="w-3 h-3" />
@@ -1269,7 +1304,16 @@ export function DrainDetailSheet({
                       </button>
                       <button
                         type="button"
-                        onClick={() => deleteIncorrectReport(item.id)}
+                        onClick={async () => {
+                          try {
+                            await deleteIncorrectReport(item.id);
+                          } catch (err: unknown) {
+                            showToast(
+                              err instanceof Error ? err.message : '신고 삭제에 실패했습니다.',
+                              'warning',
+                            );
+                          }
+                        }}
                         className="text-[11px] font-semibold text-red-600 hover:text-red-700 inline-flex items-center gap-1"
                       >
                         <Trash2 className="w-3 h-3" />

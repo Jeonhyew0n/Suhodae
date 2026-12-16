@@ -34,6 +34,7 @@
         "situations": { "type": "array" },
         "description": { "type": "string", "maxLength": 500 },
         "imageURL": { "type": "string", "maxLength": 350000 },
+        "extraImages": { "type": "array" },
         "aiAnalysis": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

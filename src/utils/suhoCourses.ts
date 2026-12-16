@@ -542,5 +542,11 @@ export function renderCourseArtCardImage(params: {
     ctx.fillText(st.value, 444, y + 36);
   });
 
-  return canvas.toDataURL('image/jpeg', 0.85);
+  let quality = 0.85;
+  let out = canvas.toDataURL('image/jpeg', quality);
+  while (out.length > 310000 && quality > 0.35) {
+    quality = Math.max(0.35, Number((quality - 0.1).toFixed(2)));
+    out = canvas.toDataURL('image/jpeg', quality);
+  }
+  return out;
 }

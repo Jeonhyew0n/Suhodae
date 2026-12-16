@@ -1,7 +1,11 @@
+import streetFloodImg from '../assets/images/flood_street_rain_1797326682018.jpg';
+import riversideFloodImg from '../assets/images/flood_riverside_road_1797326683131.jpg';
+import alleyFloodImg from '../assets/images/flood_alley_puddle_1797326682189.jpg';
+
 export const FLOOD_PHOTOS = {
-  street: '/src/assets/images/flood_street_rain_1797326682018.jpg',
-  riverside: '/src/assets/images/flood_riverside_road_1797326683131.jpg',
-  alley: '/src/assets/images/flood_alley_puddle_1797326682189.jpg',
+  street: streetFloodImg,
+  riverside: riversideFloodImg,
+  alley: alleyFloodImg,
 } as const;
 
 export function pickFloodPhoto(hintText: string): string {
