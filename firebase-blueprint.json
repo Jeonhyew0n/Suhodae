@@ -1,0 +1,298 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile containing email and region preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "photoURL": { "type": "string", "maxLength": 2000 },
+        "region": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "region", "createdAt", "updatedAt"]
+    },
+    "DrainReport": {
+      "title": "DrainReport",
+      "description": "Citizen-submitted storm drain inspection report with AI analysis and status.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 40 },
+        "manageNo": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "district": { "type": "string", "maxLength": 60 },
+        "address": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "status": { "type": "string", "enum": ["normal", "caution", "danger", "inspecting"] },
+        "reportType": { "type": "string", "maxLength": 40 },
+        "situations": { "type": "array" },
+        "description": { "type": "string", "maxLength": 500 },
+        "imageURL": { "type": "string", "maxLength": 350000 },
+        "aiAnalysis": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reportId", "userId", "authorName", "name", "district", "address", "lat", "lng", "status", "reportType", "description", "createdAt", "updatedAt"]
+    },
+    "DrainReview": {
+      "title": "DrainReview",
+      "description": "Field inspection review attached to a storm drain facility.",
+      "type": "object",
+      "properties": {
+        "reviewId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "facilityId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 40 },
+        "rating": { "type": "number" },
+        "content": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "checks": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reviewId", "facilityId", "userId", "authorName", "rating", "content", "checks", "createdAt", "updatedAt"]
+    },
+    "FavoriteFacility": {
+      "title": "FavoriteFacility",
+      "description": "User bookmarked storm drain facility.",
+      "type": "object",
+      "properties": {
+        "favoriteId": { "type": "string", "maxLength": 180, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "facilityId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["favoriteId", "userId", "facilityId", "name", "address", "createdAt"]
+    },
+    "IncorrectReport": {
+      "title": "IncorrectReport",
+      "description": "User report for inaccurate facility details.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "facilityId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportType": { "type": "string", "enum": ["위치 오류", "이미 청소됨", "시설물 철거", "기타"] },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reportId", "facilityId", "userId", "reportType", "reason", "createdAt", "updatedAt"]
+    },
+    "CleanupEvent": {
+      "title": "CleanupEvent",
+      "description": "Citizen cleanup team recruitment event.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "district": { "type": "string", "maxLength": 60 },
+        "address": { "type": "string", "maxLength": 200 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "date": { "type": "string", "maxLength": 30 },
+        "time": { "type": "string", "maxLength": 20 },
+        "capacity": { "type": "number" },
+        "participantIds": { "type": "array" },
+        "participantNames": { "type": "array" },
+        "description": { "type": "string", "maxLength": 600 },
+        "imageURL": { "type": "string", "maxLength": 350000 },
+        "riskLevel": { "type": "string", "enum": ["위험", "주의", "안전"] },
+        "status": { "type": "string", "enum": ["recruiting", "full", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "userId", "authorName", "title", "district", "address", "lat", "lng", "date", "time", "capacity", "participantIds", "participantNames", "description", "riskLevel", "status", "createdAt", "updatedAt"]
+    },
+    "CleanupCertification": {
+      "title": "CleanupCertification",
+      "description": "Before/after photo proof of storm drain cleanup.",
+      "type": "object",
+      "properties": {
+        "certificationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 40 },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "address": { "type": "string", "maxLength": 200 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "beforeImage": { "type": "string", "maxLength": 350000 },
+        "afterImage": { "type": "string", "maxLength": 350000 },
+        "description": { "type": "string", "maxLength": 500 },
+        "aiVerification": { "type": "object" },
+        "status": { "type": "string", "enum": ["approved", "pending"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["certificationId", "userId", "authorName", "address", "lat", "lng", "beforeImage", "afterImage", "description", "status", "createdAt", "updatedAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Community feed post supporting recruitment, flood reports, cleanups, and discussions.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 40 },
+        "category": { "type": "string", "enum": ["청소팀 모집", "자유 소통"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "location": { "type": "string", "maxLength": 200 },
+        "imageURL": { "type": "string", "maxLength": 350000 },
+        "linkedEventId": { "type": "string", "maxLength": 128 },
+        "likedBy": { "type": "array" },
+        "likesCount": { "type": "number" },
+        "commentCount": { "type": "number" },
+        "pointsBadge": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "userId", "authorName", "category", "title", "content", "location", "likedBy", "likesCount", "commentCount", "createdAt", "updatedAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Comment on a community post.",
+      "type": "object",
+      "properties": {
+        "commentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 40 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["commentId", "postId", "userId", "authorName", "content", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User-scoped notification item.",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["침수 위험", "빗물받이 제보", "청소팀 모집", "청소 인증", "커뮤니티", "포인트"] },
+        "title": { "type": "string", "maxLength": 100 },
+        "content": { "type": "string", "maxLength": 300 },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "targetPath": { "type": "string", "maxLength": 120 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notificationId", "userId", "type", "title", "content", "isRead", "createdAt"]
+    },
+    "PointTransaction": {
+      "title": "PointTransaction",
+      "description": "Immutable ledger entry for every point earn, spend, refund, or revoke event.",
+      "type": "object",
+      "properties": {
+        "transactionId": { "type": "string", "maxLength": 160, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "amount": { "type": "number" },
+        "transactionType": { "type": "string", "enum": ["earn", "spend", "refund", "revoke"] },
+        "category": { "type": "string", "enum": ["welcome", "report", "cleaning", "review", "gifticon", "other"] },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["transactionId", "userId", "amount", "transactionType", "category", "relatedId", "description", "createdAt"]
+    },
+    "PointBalance": {
+      "title": "PointBalance",
+      "description": "Materialized real-time point balance summary synced atomically with point_transactions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "balance": { "type": "number" },
+        "totalEarned": { "type": "number" },
+        "totalSpent": { "type": "number" },
+        "totalRevoked": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "balance", "totalEarned", "totalSpent", "totalRevoked", "updatedAt"]
+    },
+    "PurchasedGifticon": {
+      "title": "PurchasedGifticon",
+      "description": "Gifticon redeemed using verified point balance.",
+      "type": "object",
+      "properties": {
+        "gifticonId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemId": { "type": "string", "maxLength": 64 },
+        "itemName": { "type": "string", "maxLength": 100 },
+        "brand": { "type": "string", "maxLength": 60 },
+        "price": { "type": "number" },
+        "barcode": { "type": "string", "maxLength": 20 },
+        "pin": { "type": "string", "maxLength": 20 },
+        "expireDate": { "type": "string", "maxLength": 30 },
+        "isUsed": { "type": "boolean" },
+        "usedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gifticonId", "userId", "itemId", "itemName", "brand", "price", "barcode", "pin", "expireDate", "isUsed", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles."
+    },
+    "/drain_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/DrainReport" },
+      "description": "Citizen storm drain inspection reports."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/DrainReview" },
+      "description": "Facility inspection reviews."
+    },
+    "/favorites/{favoriteId}": {
+      "schema": { "$ref": "#/entities/FavoriteFacility" },
+      "description": "User bookmarked drains."
+    },
+    "/incorrect_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/IncorrectReport" },
+      "description": "Reports of inaccurate drain metadata."
+    },
+    "/cleanup_events/{eventId}": {
+      "schema": { "$ref": "#/entities/CleanupEvent" },
+      "description": "Cleanup team recruitment events."
+    },
+    "/cleanup_certifications/{certificationId}": {
+      "schema": { "$ref": "#/entities/CleanupCertification" },
+      "description": "Before/after cleanup photo certifications."
+    },
+    "/community_posts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Citizen community feed posts."
+    },
+    "/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Comments attached to community posts."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User safety and activity notifications."
+    },
+    "/point_transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/PointTransaction" },
+      "description": "Immutable point transaction ledger."
+    },
+    "/point_balances/{userId}": {
+      "schema": { "$ref": "#/entities/PointBalance" },
+      "description": "Materialized per-user point balances."
+    },
+    "/purchased_gifticons/{gifticonId}": {
+      "schema": { "$ref": "#/entities/PurchasedGifticon" },
+      "description": "Redeemed gifticon coupons."
+    }
+  }
+}

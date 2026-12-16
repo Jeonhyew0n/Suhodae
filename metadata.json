@@ -1,0 +1,6 @@
+{
+  "name": "수호대 (Suho-dae)",
+  "description": "공공데이터와 시민 참여로 만드는 스마트 침수 예방 및 재난 안전 커뮤니티 플랫폼",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

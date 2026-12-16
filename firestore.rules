@@ -1,0 +1,516 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net: Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'region', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'region', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 2000))
+        && data.region is string && data.region.size() >= 2 && data.region.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDrainReport(data) {
+      return data.keys().hasAll(['reportId', 'userId', 'authorName', 'name', 'district', 'address', 'lat', 'lng', 'status', 'reportType', 'description', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['reportId', 'userId', 'authorName', 'manageNo', 'name', 'district', 'address', 'lat', 'lng', 'status', 'reportType', 'situations', 'description', 'imageURL', 'extraImages', 'aiAnalysis', 'createdAt', 'updatedAt'])
+        && isValidId(data.reportId)
+        && isValidId(data.userId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 40
+        && (!('manageNo' in data) || (data.manageNo is string && data.manageNo.size() <= 40))
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.district is string && data.district.size() >= 2 && data.district.size() <= 60
+        && data.address is string && data.address.size() >= 2 && data.address.size() <= 200
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.status in ['normal', 'caution', 'danger', 'inspecting']
+        && data.reportType is string && data.reportType.size() >= 1 && data.reportType.size() <= 40
+        && (!('situations' in data) || (data.situations is list && data.situations.size() <= 10))
+        && data.description is string && data.description.size() <= 500
+        && (!('imageURL' in data) || (data.imageURL is string && data.imageURL.size() <= 350000))
+        && (!('extraImages' in data) || (data.extraImages is list && data.extraImages.size() <= 4))
+        && (!('aiAnalysis' in data) || data.aiAnalysis is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['reviewId', 'facilityId', 'userId', 'authorName', 'rating', 'content', 'checks', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['reviewId', 'facilityId', 'userId', 'authorName', 'rating', 'content', 'checks', 'createdAt', 'updatedAt'])
+        && isValidId(data.reviewId)
+        && isValidId(data.facilityId)
+        && isValidId(data.userId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 40
+        && data.rating is number && data.rating in [1, 2, 3, 4, 5]
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 400
+        && data.checks is list && data.checks.size() <= 8
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFavorite(data) {
+      return data.keys().hasAll(['favoriteId', 'userId', 'facilityId', 'name', 'address', 'createdAt'])
+        && data.keys().hasOnly(['favoriteId', 'userId', 'facilityId', 'name', 'address', 'lat', 'lng', 'createdAt'])
+        && isValidId(data.favoriteId)
+        && isValidId(data.userId)
+        && isValidId(data.facilityId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.address is string && data.address.size() >= 1 && data.address.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    function isValidIncorrectReport(data) {
+      return data.keys().hasAll(['reportId', 'facilityId', 'userId', 'reportType', 'reason', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['reportId', 'facilityId', 'userId', 'reportType', 'reason', 'createdAt', 'updatedAt'])
+        && isValidId(data.reportId)
+        && isValidId(data.facilityId)
+        && isValidId(data.userId)
+        && data.reportType in ['위치 오류', '이미 청소됨', '시설물 철거', '기타']
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 400
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCleanupEvent(data) {
+      return data.keys().hasAll(['eventId', 'userId', 'authorName', 'title', 'district', 'address', 'lat', 'lng', 'date', 'time', 'capacity', 'participantIds', 'participantNames', 'description', 'riskLevel', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['eventId', 'userId', 'authorName', 'title', 'district', 'address', 'lat', 'lng', 'date', 'time', 'capacity', 'participantIds', 'participantNames', 'description', 'imageURL', 'riskLevel', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.eventId)
+        && isValidId(data.userId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 40
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.district is string && data.district.size() >= 2 && data.district.size() <= 60
+        && data.address is string && data.address.size() >= 2 && data.address.size() <= 200
+        && data.lat is number && data.lng is number
+        && data.date is string && data.date.size() <= 30
+        && data.time is string && data.time.size() <= 20
+        && data.capacity is number && data.capacity >= 2 && data.capacity <= 20
+        && data.participantIds is list && data.participantIds.size() <= 20
+        && data.participantNames is list && data.participantNames.size() <= 20
+        && data.description is string && data.description.size() <= 600
+        && (!('imageURL' in data) || (data.imageURL is string && data.imageURL.size() <= 350000))
+        && data.riskLevel in ['위험', '주의', '안전']
+        && data.status in ['recruiting', 'full', 'completed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCleanupCertification(data) {
+      return data.keys().hasAll(['certificationId', 'userId', 'authorName', 'address', 'lat', 'lng', 'beforeImage', 'afterImage', 'description', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['certificationId', 'userId', 'authorName', 'eventId', 'address', 'lat', 'lng', 'beforeImage', 'afterImage', 'description', 'aiVerification', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.certificationId)
+        && isValidId(data.userId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 40
+        && (!('eventId' in data) || (data.eventId is string && data.eventId.size() <= 128))
+        && data.address is string && data.address.size() >= 2 && data.address.size() <= 200
+        && data.lat is number && data.lng is number
+        && data.beforeImage is string && data.beforeImage.size() >= 1 && data.beforeImage.size() <= 350000
+        && data.afterImage is string && data.afterImage.size() >= 1 && data.afterImage.size() <= 350000
+        && data.description is string && data.description.size() <= 500
+        && (!('aiVerification' in data) || data.aiVerification is map)
+        && data.status in ['approved', 'pending']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommunityPost(data) {
+      return data.keys().hasAll(['postId', 'userId', 'authorName', 'category', 'title', 'content', 'location', 'likedBy', 'likesCount', 'commentCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['postId', 'userId', 'authorName', 'category', 'title', 'content', 'location', 'imageURL', 'linkedEventId', 'likedBy', 'likesCount', 'commentCount', 'pointsBadge', 'createdAt', 'updatedAt'])
+        && isValidId(data.postId)
+        && isValidId(data.userId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 40
+        && data.category in ['청소팀 모집', '자유 소통']
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 1000
+        && data.location is string && data.location.size() <= 200
+        && (!('imageURL' in data) || (data.imageURL is string && data.imageURL.size() <= 350000))
+        && (!('linkedEventId' in data) || (data.linkedEventId is string && data.linkedEventId.size() <= 128))
+        && data.likedBy is list && data.likedBy.size() <= 500
+        && data.likesCount is number && data.likesCount >= 0
+        && data.commentCount is number && data.commentCount >= 0
+        && (!('pointsBadge' in data) || (data.pointsBadge is number && data.pointsBadge >= 0 && data.pointsBadge <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll(['commentId', 'postId', 'userId', 'authorName', 'content', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['commentId', 'postId', 'userId', 'authorName', 'content', 'createdAt', 'updatedAt'])
+        && isValidId(data.commentId)
+        && isValidId(data.postId)
+        && isValidId(data.userId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 40
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 400
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['notificationId', 'userId', 'type', 'title', 'content', 'isRead', 'createdAt'])
+        && data.keys().hasOnly(['notificationId', 'userId', 'type', 'title', 'content', 'relatedId', 'targetPath', 'isRead', 'createdAt'])
+        && isValidId(data.notificationId)
+        && isValidId(data.userId)
+        && data.type in ['침수 위험', '빗물받이 제보', '청소팀 모집', '청소 인증', '커뮤니티', '포인트']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 300
+        && (!('relatedId' in data) || (data.relatedId is string && data.relatedId.size() <= 128))
+        && (!('targetPath' in data) || (data.targetPath is string && data.targetPath.size() <= 120))
+        && data.isRead is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPointAmount(category, txType, amount) {
+      return amount is number && amount > 0 && (
+        (txType == 'earn' && (
+          (category == 'welcome' && amount <= 1000) ||
+          (category == 'report' && amount <= 50) ||
+          (category == 'cleaning' && amount <= 100) ||
+          (category == 'review' && amount <= 10) ||
+          (category == 'other' && amount <= 150)
+        )) ||
+        (txType == 'revoke' && amount <= 1000) ||
+        (txType == 'spend' && category == 'gifticon' && amount <= 50000) ||
+        (txType == 'refund' && amount <= 50000)
+      );
+    }
+
+    function isValidPointTransaction(data) {
+      return data.keys().hasAll(['transactionId', 'userId', 'amount', 'transactionType', 'category', 'relatedId', 'description', 'createdAt'])
+        && data.keys().hasOnly(['transactionId', 'userId', 'amount', 'transactionType', 'category', 'relatedId', 'description', 'createdAt'])
+        && isValidId(data.transactionId)
+        && isValidId(data.userId)
+        && data.transactionType in ['earn', 'spend', 'refund', 'revoke']
+        && data.category in ['welcome', 'report', 'cleaning', 'review', 'gifticon', 'other']
+        && isValidPointAmount(data.category, data.transactionType, data.amount)
+        && data.relatedId is string && data.relatedId.size() >= 1 && data.relatedId.size() <= 128
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPointBalance(data) {
+      return data.keys().hasAll(['userId', 'balance', 'totalEarned', 'totalSpent', 'totalRevoked', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'balance', 'totalEarned', 'totalSpent', 'totalRevoked', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.balance is number && data.balance >= 0
+        && data.totalEarned is number && data.totalEarned >= 0
+        && data.totalSpent is number && data.totalSpent >= 0
+        && data.totalRevoked is number && data.totalRevoked >= 0
+        && data.balance == data.totalEarned - data.totalSpent - data.totalRevoked
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGifticon(data) {
+      return data.keys().hasAll(['gifticonId', 'userId', 'itemId', 'itemName', 'brand', 'price', 'barcode', 'pin', 'expireDate', 'isUsed', 'createdAt'])
+        && data.keys().hasOnly(['gifticonId', 'userId', 'itemId', 'itemName', 'brand', 'price', 'barcode', 'pin', 'expireDate', 'isUsed', 'usedAt', 'createdAt'])
+        && isValidId(data.gifticonId)
+        && isValidId(data.userId)
+        && data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 64
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 100
+        && data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 60
+        && data.price is number && data.price >= 100 && data.price <= 50000
+        && data.barcode is string && data.barcode.size() <= 20
+        && data.pin is string && data.pin.size() <= 20
+        && data.expireDate is string && data.expireDate.size() <= 30
+        && data.isUsed is bool
+        && (!('usedAt' in data) || (data.usedAt is string && data.usedAt.size() <= 40))
+        && data.createdAt is timestamp;
+    }
+
+    // Connection check doc
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // 4. Collection Rules
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isVerified() && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) && isVerified() && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'region', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /drain_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId);
+      allow list: if isSignedIn() && resource.data.status in ['normal', 'caution', 'danger', 'inspecting'];
+      allow create: if isVerified() && isValidId(reportId)
+        && isValidDrainReport(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().reportId == reportId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(reportId)
+        && isValidDrainReport(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().reportId == existing().reportId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'district', 'address', 'lat', 'lng', 'status', 'reportType', 'situations', 'description', 'imageURL', 'extraImages', 'aiAnalysis', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(reportId) && existing().userId == request.auth.uid;
+    }
+
+    match /reviews/{reviewId} {
+      allow get: if isSignedIn() && isValidId(reviewId);
+      allow list: if isSignedIn() && resource.data.rating in [1, 2, 3, 4, 5];
+      allow create: if isVerified() && isValidId(reviewId)
+        && isValidReview(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().reviewId == reviewId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(reviewId)
+        && isValidReview(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().reviewId == existing().reviewId
+        && incoming().facilityId == existing().facilityId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'content', 'checks', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(reviewId) && existing().userId == request.auth.uid;
+    }
+
+    match /favorites/{favoriteId} {
+      allow get: if isSignedIn() && isValidId(favoriteId)
+        && ((resource == null && favoriteId.matches('^' + request.auth.uid + '_.*'))
+          || (resource != null && existing().userId == request.auth.uid));
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerified() && isValidId(favoriteId)
+        && isValidFavorite(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().favoriteId == favoriteId
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(favoriteId) && existing().userId == request.auth.uid;
+    }
+
+    match /incorrect_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerified() && isValidId(reportId)
+        && isValidIncorrectReport(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().reportId == reportId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(reportId)
+        && isValidIncorrectReport(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().reportId == existing().reportId
+        && incoming().facilityId == existing().facilityId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['reportType', 'reason', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(reportId) && existing().userId == request.auth.uid;
+    }
+
+    match /cleanup_events/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId);
+      allow list: if isSignedIn() && resource.data.status in ['recruiting', 'full', 'completed'];
+      allow create: if isVerified() && isValidId(eventId)
+        && isValidCleanupEvent(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().eventId == eventId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(eventId)
+        && isValidCleanupEvent(incoming())
+        && incoming().userId == existing().userId
+        && incoming().eventId == existing().eventId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (existing().userId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'district', 'address', 'lat', 'lng', 'date', 'time', 'capacity', 'description', 'imageURL', 'riskLevel', 'status', 'updatedAt'])) ||
+          (existing().status != 'completed'
+            && incoming().participantIds.size() <= incoming().capacity
+            && incoming().diff(existing()).affectedKeys().hasOnly(['participantIds', 'participantNames', 'status', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(eventId) && existing().userId == request.auth.uid;
+    }
+
+    match /cleanup_certifications/{certificationId} {
+      allow get: if isSignedIn() && isValidId(certificationId);
+      allow list: if isSignedIn() && resource.data.status in ['approved', 'pending'];
+      allow create: if isVerified() && isValidId(certificationId)
+        && isValidCleanupCertification(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().certificationId == certificationId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(certificationId)
+        && isValidCleanupCertification(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().certificationId == existing().certificationId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['address', 'lat', 'lng', 'beforeImage', 'afterImage', 'description', 'status', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(certificationId) && existing().userId == request.auth.uid;
+    }
+
+    match /community_posts/{postId} {
+      allow get: if isSignedIn() && isValidId(postId);
+      allow list: if isSignedIn() && resource.data.category in ['청소팀 모집', '자유 소통'];
+      allow create: if isVerified() && isValidId(postId)
+        && isValidCommunityPost(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().postId == postId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(postId)
+        && isValidCommunityPost(incoming())
+        && incoming().userId == existing().userId
+        && incoming().postId == existing().postId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (existing().userId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'title', 'content', 'location', 'imageURL', 'updatedAt'])) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['likedBy', 'likesCount', 'updatedAt'])) ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(postId) && existing().userId == request.auth.uid;
+    }
+
+    match /comments/{commentId} {
+      allow get: if isSignedIn() && isValidId(commentId);
+      allow list: if isSignedIn() && resource.data.postId is string;
+      allow create: if isVerified() && isValidId(commentId)
+        && isValidComment(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().commentId == commentId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/community_posts/$(incoming().postId));
+      allow update: if isVerified() && isValidId(commentId)
+        && isValidComment(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().commentId == existing().commentId
+        && incoming().postId == existing().postId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(commentId) && existing().userId == request.auth.uid;
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerified() && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().notificationId == notificationId
+        && incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().notificationId == existing().notificationId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isVerified() && isValidId(notificationId) && existing().userId == request.auth.uid;
+    }
+
+    // Immutable Point Ledger (Idempotent IDs + Atomic Balance Sync)
+    match /point_transactions/{transactionId} {
+      allow get: if isSignedIn() && isValidId(transactionId)
+        && ((resource == null && transactionId.matches('^' + request.auth.uid + '_.*'))
+          || (resource != null && existing().userId == request.auth.uid));
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerified() && isValidId(transactionId)
+        && isValidPointTransaction(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().transactionId == transactionId
+        && (incoming().transactionType != 'earn' || transactionId == request.auth.uid + '_' + incoming().category + '_' + incoming().relatedId)
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/point_balances/$(request.auth.uid));
+      allow update, delete: if false;
+    }
+
+    match /point_balances/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isVerified() && isValidId(userId)
+        && isValidPointBalance(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) && isVerified() && isValidId(userId)
+        && isValidPointBalance(incoming())
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'totalEarned', 'totalSpent', 'totalRevoked', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /purchased_gifticons/{gifticonId} {
+      allow get: if isSignedIn() && isValidId(gifticonId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerified() && isValidId(gifticonId)
+        && isValidGifticon(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().gifticonId == gifticonId
+        && incoming().isUsed == false
+        && incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(gifticonId)
+        && isValidGifticon(incoming())
+        && existing().userId == request.auth.uid
+        && existing().isUsed == false
+        && incoming().isUsed == true
+        && incoming().userId == existing().userId
+        && incoming().gifticonId == existing().gifticonId
+        && incoming().price == existing().price
+        && incoming().barcode == existing().barcode
+        && incoming().pin == existing().pin
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isUsed', 'usedAt']);
+      allow delete: if false;
+    }
+  }
+}

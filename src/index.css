@@ -1,0 +1,102 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --suho-primary: #136F78;
+    --suho-primary-dark: #0F5961;
+    --suho-teal: #0F766E;
+    --suho-navy: #1E293B;
+    --suho-bg: #F8FAFC;
+    --suho-border: #E2E8F0;
+  }
+
+  html,
+  body {
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    background-color: #F8FAFC;
+    color: #0F172A;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@keyframes waterdrop-boing {
+  0%,
+  100% {
+    transform: scale(1, 1) translateY(0);
+  }
+  20% {
+    transform: scale(1.12, 0.88) translateY(0);
+  }
+  45% {
+    transform: scale(0.9, 1.12) translateY(-16px);
+  }
+  65% {
+    transform: scale(1.06, 0.94) translateY(0);
+  }
+  80% {
+    transform: scale(0.98, 1.03) translateY(-3px);
+  }
+}
+
+.chatbot-btn {
+  transform-origin: 50% 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.chatbot-btn.boing {
+  animation: waterdrop-boing 1s ease-out;
+}
+
+.chatbot-bubble {
+  opacity: 0;
+  transform: translateY(8px) scale(0.95);
+  transform-origin: 85% 100%;
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.chatbot-bubble::after {
+  content: "";
+  position: absolute;
+  right: 34px;
+  bottom: -7px;
+  width: 14px;
+  height: 14px;
+  background: #ffffff;
+  transform: rotate(45deg);
+  border-radius: 0 0 3px 0;
+}
+
+.chatbot-bubble.show {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chatbot-btn.boing {
+    animation: none;
+  }
+  .chatbot-bubble {
+    transition: opacity 0.25s ease;
+    transform: none;
+  }
+}
+
